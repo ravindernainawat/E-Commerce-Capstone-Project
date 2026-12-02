@@ -1,0 +1,3283 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NexStore | Enterprise E-Commerce Platform</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%234f46e5'/%3E%3Cpath d='M32 14L48 23V41L32 50L16 41V23L32 14Z' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
+  
+  <!-- Tailwind CSS & FontAwesome -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              800: '#3730a3',
+              900: '#312e81',
+              950: '#0b0f19',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  
+  <style>
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-10px) scale(1.02); }
+    }
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 0.35; transform: scale(1); }
+      50% { opacity: 0.65; transform: scale(1.08); }
+    }
+    @keyframes toastSlide {
+      0% { transform: translateX(120%) scale(0.9); opacity: 0; }
+      15% { transform: translateX(0) scale(1); opacity: 1; }
+      85% { transform: translateX(0) scale(1); opacity: 1; }
+      100% { transform: translateX(120%) scale(0.9); opacity: 0; }
+    }
+    
+    .floating-card { animation: floatSlow 7s ease-in-out infinite; }
+    .glow-orb { animation: pulseGlow 6s ease-in-out infinite; }
+    .toast-anim { animation: toastSlide 4.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    
+    .glass-dark {
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .custom-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 999px; }
+
+    @keyframes tickerScroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    .ticker-wrap {
+      overflow: hidden;
+      white-space: nowrap;
+      position: relative;
+    }
+    .ticker-content {
+      display: inline-flex;
+      animation: tickerScroll 28s linear infinite;
+    }
+    .ticker-wrap:hover .ticker-content {
+      animation-play-state: paused;
+    }
+  </style>
+</head>
+<body class="bg-[#0b0f19] text-slate-100 font-sans antialiased min-h-screen relative selection:bg-indigo-500 selection:text-white">
+
+  <!-- Ambient Light Orbs -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+    <div class="absolute -top-32 -left-32 w-96 h-96 bg-indigo-600/20 rounded-full blur-[140px] glow-orb"></div>
+    <div class="absolute top-1/2 -right-32 w-96 h-96 bg-purple-600/15 rounded-full blur-[160px] glow-orb" style="animation-delay: -3s;"></div>
+    <div class="absolute -bottom-32 left-1/3 w-96 h-96 bg-emerald-600/15 rounded-full blur-[140px] glow-orb" style="animation-delay: -5s;"></div>
+  </div>
+
+  <!-- Realtime Toast Notifications Container -->
+  <div id="toastBox" class="fixed top-5 right-5 z-50 flex flex-col gap-3 pointer-events-none w-80 sm:w-96"></div>
+
+  <!-- ==================== PROFESSIONAL LOGIN TRANSITION OVERLAY ==================== -->
+  <div id="authTransitionOverlay" class="fixed inset-0 z-50 bg-[#0b0f19]/95 backdrop-blur-2xl flex flex-col items-center justify-center p-6 hidden opacity-0 transition-opacity duration-500">
+    <div class="relative flex flex-col items-center max-w-sm w-full space-y-6 text-center">
+      <!-- Animated Spinner Logo -->
+      <div class="relative">
+        <div class="h-20 w-20 rounded-3xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white text-3xl shadow-2xl shadow-indigo-500/40">
+          <i class="fa-solid fa-cube animate-pulse"></i>
+        </div>
+        <div class="absolute -inset-2.5 rounded-3xl border-2 border-indigo-500/20 border-t-indigo-400 animate-spin"></div>
+      </div>
+      
+      <div class="space-y-1.5">
+        <h3 id="overlayTitle" class="text-lg font-extrabold text-white tracking-tight">Authenticating Credentials...</h3>
+        <p id="overlaySubtitle" class="text-xs text-slate-400">Verifying JWT token with MongoDB Atlas Cluster</p>
+      </div>
+
+      <!-- Animated Progress Bar -->
+      <div class="w-full bg-slate-800/80 rounded-full h-1.5 overflow-hidden p-0.5 border border-white/5">
+        <div id="overlayProgressBar" class="bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-400 h-full w-1/4 rounded-full transition-all duration-300"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- SCREEN 1: DEDICATED FULL-SCREEN LOGIN PORTAL (Initial Landing View) -->
+  <!-- ========================================================================= -->
+  <div id="authScreen" class="relative z-10 min-h-screen flex items-center justify-center p-4 sm:p-6 transition-all duration-500">
+    <div class="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      
+      <!-- Left Column: Platform Brand Showcase & 1-Click Fast Evaluator Buttons -->
+      <div class="lg:col-span-6 space-y-6">
+        
+        <!-- Brand Badge -->
+        <div class="flex items-center gap-3">
+          <div class="h-12 w-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white font-black text-2xl shadow-xl shadow-indigo-500/30">
+            <i class="fa-solid fa-cube"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-2xl tracking-tight text-white">NexStore</span>
+              <span class="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Enterprise</span>
+            </div>
+            <p class="text-xs text-slate-400">Intelligent E-Commerce &amp; Inventory Engine</p>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <h1 class="text-3xl sm:text-4xl font-extrabold text-white tracking-tight leading-tight">
+            Sign In to Access the <br>
+            <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-purple-300 to-emerald-400">
+              NexStore Marketplace
+            </span>
+          </h1>
+          <p class="text-slate-400 text-xs sm:text-sm leading-relaxed">
+            Full-featured production e-commerce platform open for all buyers, vendors, and platform admins. Create your own account or sign in below with your credentials.
+          </p>
+        </div>
+
+        <!-- Academic Capstone Project Attribution Banner -->
+        <div class="p-3.5 rounded-2xl bg-indigo-950/40 border border-indigo-500/30 flex items-center justify-between gap-3 shadow-lg">
+          <div class="flex items-center gap-3">
+            <div class="h-9 w-9 rounded-xl bg-indigo-600/30 text-indigo-400 border border-indigo-500/30 flex items-center justify-center font-bold text-sm">
+              <i class="fa-solid fa-graduation-cap"></i>
+            </div>
+            <div>
+              <div class="font-extrabold text-white text-xs">Web Development 3 &bull; Capstone Project</div>
+              <div class="text-[10px] text-indigo-300">Engineered &amp; Presented by 5-Member Student Team</div>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">
+            Live Project
+          </span>
+        </div>
+
+        <!-- 1-Click Fast Role Switcher (For Evaluation & Grading) -->
+        <div class="glass-dark rounded-2xl p-4 border border-white/10 space-y-3">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-white uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+              <i class="fa-solid fa-bolt text-amber-400"></i> Teacher / Examiner Demo Roles
+            </span>
+            <span class="text-[10px] text-emerald-400 font-mono">1-Click Auto-Fill</span>
+          </div>
+
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Anyone can create an account via the <strong class="text-white">Create Account</strong> tab. For quick grading, click below to evaluate different permission levels:
+          </p>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="quickSelectAuth('admin@example.com', '*Pass123!')" class="p-2.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 transition text-left group">
+              <div class="h-6 w-6 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold text-xs mb-1 group-hover:scale-110 transition-transform">
+                <i class="fa-solid fa-crown text-[10px]"></i>
+              </div>
+              <div class="font-bold text-white text-xs truncate">Admin Portal</div>
+              <div class="text-[10px] text-purple-300">User Governance</div>
+            </button>
+
+            <button onclick="quickSelectAuth('seller1@example.com', '*Pass123!')" class="p-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition text-left group">
+              <div class="h-6 w-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xs mb-1 group-hover:scale-110 transition-transform">
+                <i class="fa-solid fa-boxes-packing text-[10px]"></i>
+              </div>
+              <div class="font-bold text-white text-xs truncate">Seller Portal</div>
+              <div class="text-[10px] text-amber-300">Add Items &amp; Orders</div>
+            </button>
+
+            <button onclick="quickSelectAuth('customer1@example.com', '*Pass123!')" class="p-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 transition text-left group">
+              <div class="h-6 w-6 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-xs mb-1 group-hover:scale-110 transition-transform">
+                <i class="fa-solid fa-cart-shopping text-[10px]"></i>
+              </div>
+              <div class="font-bold text-white text-xs truncate">Customer Portal</div>
+              <div class="text-[10px] text-emerald-300">Shop &amp; Checkout</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Telemetry Row -->
+        <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
+          <span class="flex items-center gap-1.5 text-emerald-400 font-medium">
+            <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            MongoDB Atlas Connected
+          </span>
+          <span>&bull;</span>
+          <span class="flex items-center gap-1.5 text-indigo-400 font-medium">
+            <i class="fa-solid fa-satellite-dish text-[10px]"></i> Socket.IO Live
+          </span>
+          <span>&bull;</span>
+          <a href="/api/docs" target="_blank" class="text-slate-300 hover:text-white flex items-center gap-1 transition">
+            <i class="fa-solid fa-book-bookmark text-amber-400"></i> Swagger Spec
+          </a>
+        </div>
+
+      </div>
+
+      <!-- Right Column: Interactive Sign In / Register Card -->
+      <div class="lg:col-span-6">
+        <div class="glass-dark rounded-3xl p-6 sm:p-10 border border-white/10 shadow-2xl space-y-6">
+          
+          <!-- Mode Tabs -->
+          <div class="flex bg-black/40 p-1.5 rounded-2xl border border-white/10 text-xs font-bold">
+            <button id="authTabLogin" onclick="setAuthMode('login')" class="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white transition flex items-center justify-center gap-2 shadow-md shadow-indigo-600/30">
+              <i class="fa-solid fa-right-to-bracket"></i> Sign In
+            </button>
+            <button id="authTabRegister" onclick="setAuthMode('register')" class="flex-1 py-2.5 rounded-xl text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-user-plus"></i> Create Account
+            </button>
+          </div>
+
+          <!-- SIGN IN FORM -->
+          <form id="signInForm" onsubmit="handleSignInSubmit(event)" class="space-y-4">
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                <span>Email Address</span>
+                <span class="text-[10px] text-slate-500">e.g. yourname@example.com</span>
+              </label>
+              <div class="relative">
+                <i class="fa-solid fa-envelope absolute left-4 top-3.5 text-xs text-slate-500"></i>
+                <input id="authEmailInput" type="email" required value="customer1@example.com" class="w-full pl-10 pr-4 py-3 bg-slate-900/90 border border-slate-700/80 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-slate-300 flex items-center justify-between">
+                <span>Password</span>
+                <span class="text-[10px] text-slate-500">*Pass123!</span>
+              </label>
+              <div class="relative">
+                <i class="fa-solid fa-lock absolute left-4 top-3.5 text-xs text-slate-500"></i>
+                <input id="authPasswordInput" type="password" required value="*Pass123!" class="w-full pl-10 pr-4 py-3 bg-slate-900/90 border border-slate-700/80 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition">
+              </div>
+            </div>
+
+            <button type="submit" id="authSubmitBtn" class="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-xl shadow-indigo-600/30 transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-arrow-right-to-bracket"></i> Sign In &amp; Enter Platform
+            </button>
+          </form>
+
+          <!-- REGISTER FORM (Hidden by default) -->
+          <form id="signUpForm" onsubmit="handleSignUpSubmit(event)" class="space-y-4 hidden">
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-slate-300">Your Full Name</label>
+              <div class="relative">
+                <i class="fa-solid fa-user absolute left-4 top-3.5 text-xs text-slate-500"></i>
+                <input id="regNameInput" type="text" placeholder="e.g. Amit Verma" class="w-full pl-10 pr-4 py-3 bg-slate-900/90 border border-slate-700/80 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition">
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-slate-300">Email Address</label>
+              <div class="relative">
+                <i class="fa-solid fa-envelope absolute left-4 top-3.5 text-xs text-slate-500"></i>
+                <input id="regEmailInput" type="email" placeholder="amit@example.com" class="w-full pl-10 pr-4 py-3 bg-slate-900/90 border border-slate-700/80 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition">
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-slate-300">Password (Min 8 Characters)</label>
+              <div class="relative">
+                <i class="fa-solid fa-lock absolute left-4 top-3.5 text-xs text-slate-500"></i>
+                <input id="regPasswordInput" type="password" required minlength="8" placeholder="StrongPass123!" class="w-full pl-10 pr-4 py-3 bg-slate-900/90 border border-slate-700/80 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 transition">
+              </div>
+            </div>
+
+            <button type="submit" id="regSubmitBtn" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-xl shadow-emerald-600/30 transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-user-plus"></i> Create Account &amp; Sign In
+            </button>
+          </form>
+
+          <p class="text-[10px] text-center text-slate-500">
+            <i class="fa-solid fa-shield-check text-emerald-400 mr-1"></i> Passwords hashed with bcrypt (12 rounds) &bull; Zero plaintext storage
+          </p>
+
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- SCREEN 2: MAIN SCROLLABLE E-COMMERCE DASHBOARD (Shown After Login) -->
+  <!-- ========================================================================= -->
+  <div id="mainDashboardScreen" class="hidden min-h-screen flex flex-col transition-all duration-500 opacity-0">
+    
+    <!-- Floating Header -->
+    <header class="sticky top-4 z-40 max-w-7xl mx-auto px-4 sm:px-6 w-full">
+      <nav class="glass-dark rounded-2xl px-5 py-3 shadow-2xl flex items-center justify-between gap-4 border border-white/10">
+        
+        <!-- Logo -->
+        <a href="#main-hero" class="flex items-center gap-3 group">
+          <div class="h-10 w-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white font-black text-lg shadow-lg shadow-indigo-500/30 group-hover:scale-105 transition-transform">
+            <i class="fa-solid fa-cube"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-lg tracking-tight text-white">NexStore</span>
+              <span class="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Live Platform</span>
+            </div>
+            <p class="text-[10px] text-slate-400 hidden sm:block">MongoDB Atlas &bull; Socket.IO Engine</p>
+          </div>
+        </a>
+
+        <!-- Section Navigation -->
+        <div class="hidden lg:flex items-center gap-1 text-xs font-semibold text-slate-300">
+          <a href="#main-hero" class="px-3 py-2 rounded-xl hover:text-white hover:bg-white/5 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-house text-[10px] text-slate-400"></i> Overview
+          </a>
+          <a href="#main-catalog" class="px-3 py-2 rounded-xl hover:text-white hover:bg-white/5 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-layer-group text-[10px] text-emerald-400"></i> Marketplace
+          </a>
+          <a href="#main-orders" class="px-3 py-2 rounded-xl hover:text-white hover:bg-white/5 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-receipt text-[10px] text-sky-400"></i> Orders
+          </a>
+          <a id="navSellerOrdersLink" href="#main-seller-orders" class="hidden px-3 py-2 rounded-xl text-amber-300 hover:text-white hover:bg-amber-500/10 transition items-center gap-1.5">
+            <i class="fa-solid fa-boxes-packing text-[10px]"></i> Dispatch Hub
+          </a>
+          <a id="navAdminUsersLink" href="#main-admin-users" class="hidden px-3 py-2 rounded-xl text-purple-300 hover:text-white hover:bg-purple-500/10 transition items-center gap-1.5">
+            <i class="fa-solid fa-users-gear text-[10px]"></i> User Admin
+          </a>
+          <a href="#main-analytics" class="px-3 py-2 rounded-xl hover:text-white hover:bg-white/5 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-chart-pie text-[10px] text-amber-400"></i> Analytics
+          </a>
+          <a href="/api/docs" target="_blank" class="px-3 py-2 rounded-xl text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/10 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-terminal text-[10px]"></i> Swagger
+          </a>
+        </div>
+
+        <!-- User Profile, Controls & Sign Out -->
+        <div class="flex items-center gap-2.5">
+          <!-- Audio Toggle -->
+          <button onclick="toggleSoundFx()" id="soundToggleBtn" class="h-8 w-8 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 text-xs flex items-center justify-center transition border border-white/10" title="Sound Effects (Toggle)">
+            <i class="fa-solid fa-volume-high text-emerald-400"></i>
+          </button>
+
+          <!-- Seller Add Product CTA (Visible for Seller & Admin) -->
+          <button id="navAddProductBtn" onclick="openAddProductModal()" class="hidden px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/30 transition items-center gap-1.5 active:scale-95">
+            <i class="fa-solid fa-plus text-[10px]"></i>
+            <span class="hidden sm:inline">Add Product</span>
+          </button>
+
+          <!-- Role Badge -->
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs">
+            <div class="h-6 w-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center text-[10px] font-bold" id="dashAvatar">
+              C
+            </div>
+            <div class="text-left hidden sm:block">
+              <div class="font-bold text-white text-xs leading-none" id="dashUserName">User</div>
+              <div class="text-[9px] uppercase tracking-wider text-indigo-400 font-extrabold" id="dashUserRole">CUSTOMER</div>
+            </div>
+          </div>
+
+          <!-- Wishlist Trigger -->
+          <button onclick="toggleWishlistDrawer(true)" class="relative px-3.5 py-1.5 rounded-xl bg-pink-500/15 hover:bg-pink-500/25 text-pink-300 border border-pink-500/30 text-xs font-bold transition flex items-center gap-1.5 active:scale-95" title="Saved Wishlist">
+            <i class="fa-solid fa-heart text-pink-400"></i>
+            <span class="hidden sm:inline">Wishlist</span>
+            <span id="dashWishlistBadge" class="bg-pink-500 text-white text-[10px] font-black h-4 px-1.5 rounded-full flex items-center justify-center">0</span>
+          </button>
+
+          <!-- Cart Trigger -->
+          <button onclick="toggleCartDrawer(true)" class="relative px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/30 transition flex items-center gap-2 active:scale-95">
+            <i class="fa-solid fa-bag-shopping"></i>
+            <span class="hidden sm:inline">Cart</span>
+            <span id="dashCartBadge" class="bg-amber-400 text-slate-900 text-[10px] font-black h-4 px-1.5 rounded-full flex items-center justify-center">0</span>
+          </button>
+
+          <!-- Logout Button -->
+          <button onclick="logoutToLoginScreen()" class="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-semibold transition flex items-center gap-1.5" title="Sign out to login page">
+            <i class="fa-solid fa-arrow-right-from-bracket"></i>
+            <span class="hidden md:inline">Sign Out</span>
+          </button>
+        </div>
+
+      </nav>
+    </header>
+
+    <!-- Main Scroll Body -->
+    <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 space-y-20 py-8 flex-1 w-full">
+
+      <!-- 1. DASHBOARD HERO BANNER -->
+      <section id="main-hero" class="relative pt-6">
+        <div class="glass-dark rounded-3xl p-8 sm:p-12 relative overflow-hidden border border-white/10 shadow-2xl">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            
+            <div class="lg:col-span-8 space-y-4">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-semibold">
+                <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                Session Authenticated &bull; Ready for Transactions
+              </div>
+
+              <h2 class="text-3xl sm:text-4xl font-extrabold text-white tracking-tight leading-tight">
+                Welcome to <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-emerald-400">NexStore Marketplace</span>
+              </h2>
+
+              <p class="text-slate-300 text-xs sm:text-sm leading-relaxed max-w-2xl font-normal">
+                You are currently signed in. Explore live inventory below, add items to cart, place orders protected by ACID transactions, and observe real-time Socket.IO stock alerts.
+              </p>
+
+              <div class="pt-2 flex flex-wrap items-center gap-3">
+                <a href="#main-catalog" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-indigo-600/30 transition flex items-center gap-2">
+                  <i class="fa-solid fa-cart-shopping"></i> Browse Catalog
+                </a>
+                <a href="#main-orders" class="px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 font-bold text-xs uppercase tracking-wider transition flex items-center gap-2">
+                  <i class="fa-solid fa-receipt text-sky-400"></i> View My Orders
+                </a>
+                <a href="/api/docs" target="_blank" class="px-5 py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs uppercase tracking-wider transition flex items-center gap-2">
+                  <i class="fa-solid fa-code text-amber-400"></i> API Docs
+                </a>
+              </div>
+            </div>
+
+            <!-- Metric cards -->
+            <div class="lg:col-span-4 grid grid-cols-2 gap-3 text-xs">
+              <div class="bg-white/5 backdrop-blur p-4 rounded-2xl border border-white/10 space-y-1">
+                <div class="text-emerald-400 text-lg font-black"><i class="fa-solid fa-lock"></i> ACID</div>
+                <div class="font-bold text-white text-[11px]">Multi-Doc Transactions</div>
+                <div class="text-[10px] text-slate-400">Atomic inventory decrements</div>
+              </div>
+
+              <div class="bg-white/5 backdrop-blur p-4 rounded-2xl border border-white/10 space-y-1">
+                <div class="text-indigo-400 text-lg font-black">42 / 42</div>
+                <div class="font-bold text-white text-[11px]">Test Suite Pass</div>
+                <div class="text-[10px] text-slate-400">Verified concurrency &amp; Zod</div>
+              </div>
+
+              <div class="bg-white/5 backdrop-blur p-4 rounded-2xl border border-white/10 space-y-1">
+                <div class="text-amber-400 text-lg font-black"><i class="fa-solid fa-satellite-dish"></i> Live</div>
+                <div class="font-bold text-white text-[11px]">Socket.IO Feeds</div>
+                <div class="text-[10px] text-slate-400">Low-stock &amp; order events</div>
+              </div>
+
+              <div class="bg-white/5 backdrop-blur p-4 rounded-2xl border border-white/10 space-y-1">
+                <div class="text-purple-400 text-lg font-black">Atlas</div>
+                <div class="font-bold text-white text-[11px]">Cluster Connected</div>
+                <div class="text-[10px] text-slate-400">Replica Set rs0 initialized</div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      <!-- LIVE ACTIVITY TICKER TAPE -->
+      <div class="glass-dark rounded-2xl border border-white/10 px-4 py-2.5 flex items-center gap-3 overflow-hidden shadow-lg shadow-indigo-950/30">
+        <div class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-extrabold text-[10px] uppercase tracking-wider shrink-0">
+          <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>Live Feed</span>
+        </div>
+        <div class="ticker-wrap flex-1">
+          <div class="ticker-content items-center gap-8 text-xs text-slate-300 font-medium">
+            <span class="inline-flex items-center gap-2"><i class="fa-solid fa-bag-shopping text-emerald-400"></i> <strong>Rahul M. (Mumbai)</strong> just ordered <em>Wireless Ergonomic Mouse</em> &bull; <span class="text-slate-500 text-[10px]">2m ago</span></span>
+            <span class="inline-flex items-center gap-2"><i class="fa-solid fa-triangle-exclamation text-amber-400"></i> <strong>High Demand:</strong> Mechanical Pro Keyboard - only <strong class="text-rose-400">4 left</strong> in warehouse!</span>
+            <span class="inline-flex items-center gap-2"><i class="fa-solid fa-truck-fast text-sky-400"></i> <strong>Free Express Dispatch:</strong> Delivering to Mumbai, Delhi, Bangalore &amp; 200+ cities</span>
+            <span class="inline-flex items-center gap-2"><i class="fa-solid fa-ticket text-indigo-400"></i> <strong>Coupon Alert:</strong> Use code <code class="bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded font-mono font-bold">CAPSTONE20</code> for flat 20% off</span>
+            <span class="inline-flex items-center gap-2"><i class="fa-solid fa-shield-halved text-purple-400"></i> <strong>ACID Protection:</strong> MongoDB Replica Set atomic inventory commits active</span>
+            <span class="inline-flex items-center gap-2"><i class="fa-solid fa-bag-shopping text-emerald-400"></i> <strong>Rahul M. (Mumbai)</strong> just ordered <em>Wireless Ergonomic Mouse</em> &bull; <span class="text-slate-500 text-[10px]">2m ago</span></span>
+            <span class="inline-flex items-center gap-2"><i class="fa-solid fa-triangle-exclamation text-amber-400"></i> <strong>High Demand:</strong> Mechanical Pro Keyboard - only <strong class="text-rose-400">4 left</strong> in warehouse!</span>
+            <span class="inline-flex items-center gap-2"><i class="fa-solid fa-truck-fast text-sky-400"></i> <strong>Free Express Dispatch:</strong> Delivering to Mumbai, Delhi, Bangalore &amp; 200+ cities</span>
+            <span class="inline-flex items-center gap-2"><i class="fa-solid fa-ticket text-indigo-400"></i> <strong>Coupon Alert:</strong> Use code <code class="bg-indigo-500/20 text-indigo-300 px-1.5 py-0.5 rounded font-mono font-bold">CAPSTONE20</code> for flat 20% off</span>
+            <span class="inline-flex items-center gap-2"><i class="fa-solid fa-shield-halved text-purple-400"></i> <strong>ACID Protection:</strong> MongoDB Replica Set atomic inventory commits active</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. PRODUCT CATALOGUE SECTION -->
+      <section id="main-catalog" class="space-y-6 pt-4">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2 text-emerald-400 font-bold text-xs uppercase tracking-wider">
+              <i class="fa-solid fa-layer-group"></i> Real-Time Inventory Catalog
+            </div>
+            <h2 class="text-2xl font-bold text-white mt-1">Live Database Marketplace</h2>
+            <p class="text-xs text-slate-400">Products are loaded directly from MongoDB Atlas with live stock counters.</p>
+          </div>
+
+          <!-- Category filter buttons -->
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button onclick="filterByCategory('')" class="cat-pill active px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white font-semibold transition">
+              All Items
+            </button>
+            <button onclick="filterByCategory('Electronics')" class="cat-pill px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-semibold transition">
+              Electronics
+            </button>
+            <button onclick="filterByCategory('Stationery')" class="cat-pill px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-semibold transition">
+              Stationery
+            </button>
+            <button onclick="filterByCategory('Home')" class="cat-pill px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-semibold transition">
+              Home
+            </button>
+            <button onclick="filterLowStock()" class="cat-pill px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 font-semibold transition">
+              <i class="fa-solid fa-fire mr-1"></i> Low Stock
+            </button>
+          </div>
+        </div>
+
+        <!-- Grid with sidebar -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          
+          <!-- Filters & Live Stream Sidebar -->
+          <div class="lg:col-span-3 glass-dark rounded-3xl p-5 border border-white/10 space-y-5 text-xs shadow-xl">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10 font-bold uppercase tracking-wider">
+              <span class="text-white flex items-center gap-2">
+                <i class="fa-solid fa-sliders text-indigo-400"></i> Filters
+              </span>
+              <button onclick="resetFilters()" class="text-indigo-400 hover:text-indigo-300 text-[11px]">Reset</button>
+            </div>
+
+            <!-- Price filter -->
+            <div class="space-y-2">
+              <span class="font-bold text-slate-300 text-[11px] uppercase">Price Range (₹)</span>
+              <div class="flex items-center gap-2">
+                <input id="minPriceInput" type="number" placeholder="Min" class="w-1/2 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500">
+                <span class="text-slate-500">&ndash;</span>
+                <input id="maxPriceInput" type="number" placeholder="Max" class="w-1/2 p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500">
+              </div>
+              <button onclick="applyFilters()" class="w-full py-2 bg-white/5 hover:bg-white/10 text-white font-bold rounded-lg transition text-xs">
+                Filter Price
+              </button>
+            </div>
+
+            <!-- Availability -->
+            <div class="space-y-2 pt-2 border-t border-white/5">
+              <span class="font-bold text-slate-300 text-[11px] uppercase">Availability</span>
+              <label class="flex items-center gap-2 text-slate-300 cursor-pointer">
+                <input type="checkbox" id="inStockCheckbox" onchange="applyFilters()" class="rounded text-indigo-600 focus:ring-0">
+                <span>In Stock items only</span>
+              </label>
+            </div>
+
+            <!-- Sorting -->
+            <div class="space-y-2 pt-2 border-t border-white/5">
+              <span class="font-bold text-slate-300 text-[11px] uppercase">Sort Order</span>
+              <select id="sortSelect" onchange="applyFilters()" class="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-indigo-500 cursor-pointer">
+                <option value="createdAt-desc">Newest Listings</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
+                <option value="name-asc">Alphabetical (A - Z)</option>
+                <option value="stock-asc">Stock Level: Lowest First</option>
+              </select>
+            </div>
+
+            <!-- Socket Feed -->
+            <div class="pt-3 border-t border-white/5 space-y-2">
+              <div class="flex items-center justify-between text-[11px] font-bold text-slate-300">
+                <span><i class="fa-solid fa-satellite-dish text-sky-400 mr-1.5"></i> Live Socket Feed</span>
+                <button onclick="clearEventLogs()" class="text-[10px] text-slate-500 hover:text-slate-400">Clear</button>
+              </div>
+              <div id="eventStreamBox" class="p-2.5 bg-black/40 border border-white/5 rounded-xl font-mono text-[10px] space-y-2 max-h-44 overflow-y-auto custom-scroll">
+                <div class="text-slate-500 italic">Listening for Socket.IO events...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Products Grid -->
+          <div class="lg:col-span-9 space-y-4">
+            <div class="glass-dark rounded-2xl px-5 py-3 border border-white/10 flex items-center justify-between text-xs">
+              <div>
+                <span class="text-slate-400">Catalog Count:</span>
+                <span id="productCounter" class="font-bold text-white ml-1">Loading...</span>
+              </div>
+              <button onclick="loadProducts()" class="px-3 py-1 bg-white/5 hover:bg-white/10 rounded-lg text-slate-300 font-semibold flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-arrows-rotate text-[10px]"></i> Sync Inventory
+              </button>
+            </div>
+
+            <div id="productGrid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+              <!-- Dynamically injected -->
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- 3. ORDERS LIFECYCLE MACHINE SECTION -->
+      <section id="main-orders" class="space-y-6 pt-4">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2 text-sky-400 font-bold text-xs uppercase tracking-wider">
+              <i class="fa-solid fa-receipt"></i> Lifecycle State Machine
+            </div>
+            <h2 class="text-2xl font-bold text-white mt-1">My Orders &amp; Action Hub</h2>
+            <p class="text-xs text-slate-400">Track orders, simulate payments, or cancel placed orders to auto-restore stock.</p>
+          </div>
+          <button onclick="loadOrders()" class="px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 text-xs font-semibold flex items-center gap-2 transition">
+            <i class="fa-solid fa-arrows-rotate"></i> Refresh Orders
+          </button>
+        </div>
+
+        <!-- Orders Filter & Search Toolbar -->
+        <div class="glass-dark rounded-2xl p-4 border border-white/10 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 shadow-xl">
+          <!-- Filter Tabs -->
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <button onclick="filterOrdersByStatus('all')" id="orderTab-all" class="order-tab-btn active px-3 py-1.5 rounded-xl bg-sky-600 text-white font-bold transition flex items-center gap-1.5">
+              <span>All Orders</span>
+              <span id="orderCount-all" class="bg-white/20 text-white text-[10px] px-1.5 rounded-full">0</span>
+            </button>
+            <button onclick="filterOrdersByStatus('placed')" id="orderTab-placed" class="order-tab-btn px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-bold transition flex items-center gap-1.5">
+              <span>Placed</span>
+              <span id="orderCount-placed" class="bg-white/10 text-slate-300 text-[10px] px-1.5 rounded-full">0</span>
+            </button>
+            <button onclick="filterOrdersByStatus('processing')" id="orderTab-processing" class="order-tab-btn px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-bold transition flex items-center gap-1.5">
+              <span>Processing</span>
+              <span id="orderCount-processing" class="bg-white/10 text-slate-300 text-[10px] px-1.5 rounded-full">0</span>
+            </button>
+            <button onclick="filterOrdersByStatus('shipped')" id="orderTab-shipped" class="order-tab-btn px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-bold transition flex items-center gap-1.5">
+              <span>Shipped</span>
+              <span id="orderCount-shipped" class="bg-white/10 text-slate-300 text-[10px] px-1.5 rounded-full">0</span>
+            </button>
+            <button onclick="filterOrdersByStatus('delivered')" id="orderTab-delivered" class="order-tab-btn px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-bold transition flex items-center gap-1.5">
+              <span>Delivered</span>
+              <span id="orderCount-delivered" class="bg-white/10 text-slate-300 text-[10px] px-1.5 rounded-full">0</span>
+            </button>
+            <button onclick="filterOrdersByStatus('cancelled')" id="orderTab-cancelled" class="order-tab-btn px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-bold transition flex items-center gap-1.5">
+              <span>Cancelled</span>
+              <span id="orderCount-cancelled" class="bg-white/10 text-slate-300 text-[10px] px-1.5 rounded-full">0</span>
+            </button>
+          </div>
+
+          <!-- Search Input -->
+          <div class="relative w-full md:w-72">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input id="orderSearchInput" oninput="filterOrdersClient()" type="text" placeholder="Search order ID or item..." class="w-full text-xs pl-8 pr-3 py-2 bg-slate-950 border border-white/10 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 font-medium">
+          </div>
+        </div>
+
+        <div class="glass-dark rounded-3xl p-6 sm:p-8 border border-white/10 shadow-2xl">
+          <div id="orderCardsContainer" class="space-y-4">
+            <div class="text-center py-12 text-slate-500 text-xs">Loading orders...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. ANALYTICS & AGGREGATIONS SECTION -->
+      <section id="main-analytics" class="space-y-6 pt-4">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2 text-amber-400 font-bold text-xs uppercase tracking-wider">
+              <i class="fa-solid fa-chart-pie"></i> MongoDB Aggregations &amp; Visual Intelligence
+            </div>
+            <h2 class="text-2xl font-bold text-white mt-1">Inventory Valuation &amp; Threshold Radar</h2>
+            <p class="text-xs text-slate-400">Real-time `$lookup` and `$group` aggregation pipeline metrics with Chart.js visualization.</p>
+          </div>
+          <button onclick="loadAnalyticsReports()" class="px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 text-xs font-semibold flex items-center gap-2 transition">
+            <i class="fa-solid fa-arrows-rotate"></i> Run Pipelines
+          </button>
+        </div>
+
+        <!-- Chart.js Visual Analytics Cards -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="glass-dark rounded-3xl p-6 border border-white/10 shadow-xl space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10">
+              <h3 class="font-bold text-sm text-white flex items-center gap-2">
+                <i class="fa-solid fa-chart-pie text-indigo-400"></i> Category Valuation ($lookup + $group)
+              </h3>
+              <span class="text-[10px] font-mono text-indigo-300 bg-indigo-500/10 px-2 py-0.5 rounded-full border border-indigo-500/20">Donut</span>
+            </div>
+            <div class="relative h-64 flex items-center justify-center">
+              <canvas id="categoryDonutChart"></canvas>
+            </div>
+          </div>
+
+          <div class="glass-dark rounded-3xl p-6 border border-white/10 shadow-xl space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10">
+              <h3 class="font-bold text-sm text-white flex items-center gap-2">
+                <i class="fa-solid fa-chart-column text-rose-400"></i> Stock vs Safety Threshold
+              </h3>
+              <span class="text-[10px] font-mono text-rose-300 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/20">Bar Graph</span>
+            </div>
+            <div class="relative h-64 flex items-center justify-center">
+              <canvas id="stockRadarBarChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabular Aggregations Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="glass-dark rounded-3xl p-6 border border-white/10 shadow-xl space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10">
+              <h3 class="font-bold text-sm text-white flex items-center gap-2">
+                <i class="fa-solid fa-table-list text-indigo-400"></i> Category Pipeline Data Table
+              </h3>
+            </div>
+            <div id="categoryValuationTable" class="overflow-x-auto custom-scroll text-xs">
+              <div class="text-slate-500 py-8 text-center">Loading category pipeline data...</div>
+            </div>
+          </div>
+
+          <div class="glass-dark rounded-3xl p-6 border border-white/10 shadow-xl space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-white/10">
+              <h3 class="font-bold text-sm text-white flex items-center gap-2">
+                <i class="fa-solid fa-triangle-exclamation text-rose-400"></i> Low Stock Threshold Radar
+              </h3>
+            </div>
+            <div id="lowStockRadarTable" class="overflow-x-auto custom-scroll text-xs">
+              <div class="text-slate-500 py-8 text-center">Loading threshold data...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. SELLER INBOUND DISPATCH & FULFILLMENT HUB -->
+      <section id="main-seller-orders" class="space-y-6 pt-4 hidden">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2 text-amber-400 font-bold text-xs uppercase tracking-wider">
+              <i class="fa-solid fa-boxes-packing"></i> Seller Portal
+            </div>
+            <h2 class="text-2xl font-bold text-white mt-1">Incoming Dispatch Orders</h2>
+            <p class="text-xs text-slate-400">Manage buyer orders containing your catalog products. Advance fulfillment states in real-time.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openAddProductModal()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 transition active:scale-95">
+              <i class="fa-solid fa-plus"></i> Add New Product
+            </button>
+            <button onclick="loadSellerOrders()" class="px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 text-xs font-semibold flex items-center gap-1.5 transition">
+              <i class="fa-solid fa-arrows-rotate"></i> Refresh Queue
+            </button>
+          </div>
+        </div>
+
+        <div class="glass-dark rounded-3xl p-6 sm:p-8 border border-white/10 shadow-2xl">
+          <div id="sellerOrderCardsContainer" class="space-y-4">
+            <div class="text-center py-12 text-slate-500 text-xs">Loading inbound seller orders...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. ADMIN USER GOVERNANCE & RBAC MANAGEMENT -->
+      <section id="main-admin-users" class="space-y-6 pt-4 hidden">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2 text-purple-400 font-bold text-xs uppercase tracking-wider">
+              <i class="fa-solid fa-users-gear"></i> Platform Administration
+            </div>
+            <h2 class="text-2xl font-bold text-white mt-1">User Governance &amp; Role-Based Access</h2>
+            <p class="text-xs text-slate-400">Inspect active accounts, promote roles (Customer &harr; Seller), or deactivate users instantly.</p>
+          </div>
+          <button onclick="loadAdminUsers()" class="px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 text-xs font-semibold flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-arrows-rotate"></i> Refresh Users
+          </button>
+        </div>
+
+        <div class="glass-dark rounded-3xl p-6 border border-white/10 shadow-2xl space-y-4">
+          <div class="overflow-x-auto custom-scroll">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="text-slate-400 border-b border-white/10 uppercase font-mono text-[11px]">
+                <tr>
+                  <th class="pb-3">User / Identity</th>
+                  <th class="pb-3">Email Address</th>
+                  <th class="pb-3">Current Role</th>
+                  <th class="pb-3">Account Status</th>
+                  <th class="pb-3 text-right">Administrative Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminUsersTableBody" class="divide-y divide-white/5">
+                <tr><td colspan="5" class="py-8 text-center text-slate-500">Loading user records...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- Footer -->
+    <footer class="glass-dark text-slate-400 text-xs mt-20 border-t border-white/10">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-2 md:grid-cols-4 gap-8">
+        <div class="space-y-2">
+          <h5 class="text-white font-bold text-xs uppercase tracking-wider">Engine Specs</h5>
+          <ul class="space-y-1 text-slate-400">
+            <li>Node.js v20+ &bull; Express v4</li>
+            <li>MongoDB Atlas Community Replica Set</li>
+            <li>Socket.IO Private User Rooms</li>
+          </ul>
+        </div>
+        <div class="space-y-2">
+          <h5 class="text-white font-bold text-xs uppercase tracking-wider">Security Standards</h5>
+          <ul class="space-y-1 text-slate-400">
+            <li>JWT Access &bull; Rotating Refresh</li>
+            <li>Bcrypt 12 Salt Rounds</li>
+            <li>Zod Schema Validation</li>
+          </ul>
+        </div>
+        <div class="space-y-2">
+          <h5 class="text-white font-bold text-xs uppercase tracking-wider">Verification</h5>
+          <ul class="space-y-1 text-slate-400">
+            <li>42 / 42 Automated Integration Tests</li>
+            <li>Parallel Concurrency Protection</li>
+            <li>Swagger Docs at /api/docs</li>
+          </ul>
+        </div>
+        <div class="space-y-2">
+          <h5 class="text-white font-bold text-xs uppercase tracking-wider">Session Management</h5>
+          <button onclick="logoutToLoginScreen()" class="text-rose-400 hover:text-rose-300 font-bold flex items-center gap-1.5 mt-2">
+            <i class="fa-solid fa-power-off"></i> Exit to Login Screen
+          </button>
+        </div>
+      </div>
+      <div class="border-t border-white/5 py-4 px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
+        <div>&copy; 2026 NexStore Enterprise Marketplace &bull; Open Platform Architecture</div>
+        <div class="text-indigo-400 font-medium flex items-center gap-1.5">
+          <i class="fa-solid fa-graduation-cap text-amber-400"></i> Capstone Project (Web Dev 3) &bull; Developed by 5-Member Student Engineering Team
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- ==================== FLOATING BOTTOM STICKY CART BAR ==================== -->
+  <div id="floatingCartBar" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 hidden transition-all duration-300">
+    <div class="glass-dark border border-emerald-500/40 shadow-2xl shadow-emerald-950/70 rounded-full px-5 py-2.5 flex items-center gap-4 bg-slate-900/95 backdrop-blur-md">
+      <div class="flex items-center gap-2.5">
+        <div class="h-8 w-8 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center font-bold text-xs">
+          <i class="fa-solid fa-bag-shopping"></i>
+        </div>
+        <div>
+          <span id="floatCartCount" class="text-xs font-black text-white">0 items</span>
+          <span class="text-slate-400 text-xs">in cart &bull; </span>
+          <span id="floatCartTotal" class="text-xs font-black text-emerald-400 font-mono">₹0</span>
+        </div>
+      </div>
+      <button onclick="toggleCartDrawer(true)" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-full font-bold text-xs uppercase tracking-wider shadow-lg shadow-emerald-600/30 transition flex items-center gap-1.5 active:scale-95">
+        <span>Proceed to Place Order</span>
+        <i class="fa-solid fa-arrow-right text-[10px]"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== SLIDE-OVER SHOPPING CART DRAWER ==================== -->
+  <div id="cartBackdrop" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden transition-opacity" onclick="toggleCartDrawer(false)"></div>
+  
+  <div id="cartDrawer" class="fixed top-0 right-0 h-full w-full max-w-md glass-dark shadow-2xl z-50 transform translate-x-full transition-transform duration-300 flex flex-col border-l border-white/10">
+    <div class="p-5 border-b border-white/10 flex items-center justify-between bg-slate-900/80">
+      <div class="flex items-center gap-2 font-bold text-sm text-white">
+        <i class="fa-solid fa-bag-shopping text-indigo-400"></i>
+        <span>Shopping Cart</span>
+        <span id="drawerBadge" class="bg-indigo-500/20 text-indigo-300 text-xs px-2 py-0.5 rounded-full font-mono border border-indigo-500/30">0</span>
+      </div>
+      <button onclick="toggleCartDrawer(false)" class="text-slate-400 hover:text-white text-lg">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div id="cartItemList" class="flex-1 overflow-y-auto p-5 space-y-3 custom-scroll">
+      <div class="text-center py-16 text-slate-500 text-xs space-y-2">
+        <i class="fa-solid fa-bag-shopping text-3xl text-slate-600"></i>
+        <p>Your cart is empty.</p>
+      </div>
+    </div>
+
+    <div class="border-t border-white/10 p-5 bg-slate-900/90 space-y-4">
+      <div class="space-y-1">
+        <label class="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+          <i class="fa-solid fa-location-dot text-indigo-400"></i> Delivery Address
+        </label>
+        <input id="checkoutAddressField" type="text" value="Flat 402, Sunshine Heights, Mumbai 400076" class="w-full text-xs p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-indigo-500">
+      </div>
+
+      <!-- Live Promo & Coupon Engine -->
+      <div class="space-y-2 p-3 rounded-2xl bg-indigo-950/40 border border-indigo-500/20">
+        <label class="text-[11px] font-bold text-indigo-300 flex items-center justify-between">
+          <span class="flex items-center gap-1.5"><i class="fa-solid fa-ticket text-indigo-400"></i> Have a Promo Code?</span>
+          <span id="couponStatusBadge" class="text-[10px] text-emerald-400 font-bold hidden"><i class="fa-solid fa-check"></i> Applied</span>
+        </label>
+        <div class="flex gap-2">
+          <input id="couponCodeInput" type="text" placeholder="e.g. CAPSTONE20" class="flex-1 uppercase font-mono text-xs px-3 py-2 bg-slate-950 border border-indigo-500/30 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400 font-bold">
+          <button id="applyCouponBtn" onclick="applyEnteredCoupon()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs rounded-xl shadow-md transition">
+            Apply
+          </button>
+        </div>
+        <!-- Quick Promo Pills -->
+        <div class="flex flex-wrap items-center gap-1.5 pt-1 text-[10px]">
+          <span class="text-slate-400 font-medium">Quick Apply:</span>
+          <button type="button" onclick="quickApplyCoupon('CAPSTONE20')" class="px-2 py-0.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 font-mono font-bold transition">CAPSTONE20 (20%)</button>
+          <button type="button" onclick="quickApplyCoupon('NEXSTORE100')" class="px-2 py-0.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 font-mono font-bold transition">NEXSTORE100 (₹100)</button>
+          <button type="button" onclick="quickApplyCoupon('FREESHIP')" class="px-2 py-0.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/40 text-amber-300 border border-amber-500/30 font-mono font-bold transition">FREESHIP</button>
+        </div>
+      </div>
+
+      <div class="space-y-1.5 text-xs">
+        <div class="flex justify-between text-slate-400">
+          <span>Items Subtotal</span>
+          <span id="cartSubtotal" class="font-bold text-slate-200">₹0</span>
+        </div>
+        <div id="cartDiscountRow" class="flex justify-between text-emerald-400 font-bold hidden">
+          <span class="flex items-center gap-1.5">
+            <span>Promo Discount (<span id="activeCouponLabel">CAPSTONE20</span>)</span>
+            <button onclick="removeCoupon()" class="text-rose-400 hover:text-rose-300 text-[10px] ml-1" title="Remove coupon"><i class="fa-solid fa-circle-xmark"></i></button>
+          </span>
+          <span id="cartDiscountAmount">-₹0</span>
+        </div>
+        <div class="flex justify-between text-slate-400">
+          <span>Shipping</span>
+          <span class="text-emerald-400 font-bold uppercase">Free Express</span>
+        </div>
+        <div class="flex justify-between text-base font-extrabold text-white pt-2 border-t border-white/10">
+          <span>Total Order Value</span>
+          <span id="cartTotal" class="text-emerald-400">₹0</span>
+        </div>
+      </div>
+
+      <button id="checkoutBtn" onclick="submitCheckout()" class="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2">
+        <i class="fa-solid fa-bolt"></i> Authorize &amp; Place Order (ACID)
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== SLIDE-OVER WISHLIST DRAWER ==================== -->
+  <div id="wishlistBackdrop" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden transition-opacity" onclick="toggleWishlistDrawer(false)"></div>
+  
+  <div id="wishlistDrawer" class="fixed top-0 right-0 h-full w-full max-w-md glass-dark shadow-2xl z-50 transform translate-x-full transition-transform duration-300 flex flex-col border-l border-white/10">
+    <div class="p-5 border-b border-white/10 flex items-center justify-between bg-slate-900/80">
+      <div class="flex items-center gap-2 font-bold text-sm text-white">
+        <i class="fa-solid fa-heart text-pink-500"></i>
+        <span>Saved Wishlist</span>
+        <span id="wishlistDrawerBadge" class="bg-pink-500/20 text-pink-300 text-xs px-2 py-0.5 rounded-full font-mono border border-pink-500/30">0</span>
+      </div>
+      <button onclick="toggleWishlistDrawer(false)" class="text-slate-400 hover:text-white text-lg">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div id="wishlistItemList" class="flex-1 overflow-y-auto p-5 space-y-3 custom-scroll">
+      <div class="text-center py-16 text-slate-500 text-xs space-y-2">
+        <i class="fa-regular fa-heart text-3xl text-slate-600"></i>
+        <p>Your wishlist is currently empty.</p>
+        <p class="text-[11px] text-slate-500">Click the heart icon on any product to save it for later.</p>
+      </div>
+    </div>
+
+    <div class="border-t border-white/10 p-5 bg-slate-900/90 space-y-3">
+      <div class="flex items-center justify-between text-xs text-slate-400">
+        <span>Wishlist Items:</span>
+        <span id="wishlistTotalCount" class="font-bold text-white">0 items</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="moveAllWishlistToCart()" class="py-3 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-cart-arrow-down"></i> Move All to Cart
+        </button>
+        <button onclick="clearWishlist()" class="py-3 bg-white/5 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-white/10 rounded-xl font-bold text-xs transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-trash-can"></i> Clear All
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== PRODUCT QUICK-VIEW MODAL ==================== -->
+  <div id="productQuickViewModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div class="fixed inset-0 bg-black/80 backdrop-blur-md" onclick="closeQuickView()"></div>
+    <div class="relative glass-dark rounded-3xl max-w-3xl w-full max-h-[90vh] overflow-y-auto custom-scroll border border-white/10 shadow-2xl p-6 sm:p-8 z-10 space-y-6">
+      <button onclick="closeQuickView()" class="absolute top-5 right-5 text-slate-400 hover:text-white text-lg z-20">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 items-center">
+        <div class="bg-slate-900/80 rounded-2xl p-4 flex items-center justify-center border border-white/5 h-64 relative group">
+          <img id="qvImage" src="" class="max-h-full max-w-full object-contain">
+          <button id="qvWishlistBtn" onclick="toggleWishlistFromQV()" class="absolute top-3 right-3 h-8 w-8 rounded-full bg-slate-900/90 text-pink-400 border border-white/10 flex items-center justify-center hover:scale-110 transition active:scale-90" title="Save to Wishlist">
+            <i class="fa-regular fa-heart"></i>
+          </button>
+        </div>
+        <div class="space-y-3">
+          <div class="flex items-center gap-2">
+            <span id="qvCategory" class="px-2.5 py-0.5 rounded-full text-[10px] bg-indigo-500/20 text-indigo-300 font-bold border border-indigo-500/30">Category</span>
+            <span class="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+              <i class="fa-solid fa-shield-halved"></i> Verified Stock
+            </span>
+          </div>
+          <h3 id="qvTitle" class="text-xl font-extrabold text-white">Product Name</h3>
+          <div class="flex items-center gap-1.5 text-amber-400 text-xs">
+            <span id="qvStarsDisplay" class="flex text-amber-400 text-xs">
+              <i class="fa-solid fa-star"></i>
+              <i class="fa-solid fa-star"></i>
+              <i class="fa-solid fa-star"></i>
+              <i class="fa-solid fa-star"></i>
+              <i class="fa-solid fa-star-half-stroke"></i>
+            </span>
+            <span id="qvRatingAvg" class="text-slate-200 font-bold ml-1">4.8</span>
+            <span id="qvReviewsCount" class="text-slate-400 text-[10px]">(12 customer reviews)</span>
+          </div>
+          <p id="qvDescription" class="text-xs text-slate-400 leading-relaxed">Detailed specifications.</p>
+          <div class="flex items-baseline gap-2 pt-1">
+            <span id="qvPrice" class="text-2xl font-black text-white">₹0</span>
+            <span class="text-xs text-emerald-400 font-bold"><i class="fa-solid fa-truck-fast"></i> Free Next-Day Delivery</span>
+          </div>
+          <div class="text-[11px] text-slate-400">
+            Available: <strong id="qvStock" class="text-emerald-400">0</strong> units in warehouse
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-2">
+            <button id="qvAddToCartBtn" class="py-2.5 bg-white/5 hover:bg-white/10 text-white font-bold text-xs rounded-xl border border-white/10 transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-cart-plus"></i> Add to Cart
+            </button>
+            <button id="qvBuyNowBtn" class="py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-1.5">
+              <i class="fa-solid fa-bolt"></i> Instant Buy
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Verified Customer Reviews Section -->
+      <div class="border-t border-white/10 pt-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h4 class="text-sm font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-comments text-amber-400"></i> Customer Reviews &amp; Ratings
+          </h4>
+          <span class="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 px-2 py-0.5 rounded-md border border-emerald-500/20">
+            <i class="fa-solid fa-badge-check"></i> 100% Verified Purchases
+          </span>
+        </div>
+
+        <!-- Add Review Form -->
+        <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-white/10 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-slate-300">Rate this product:</span>
+            <!-- Interactive 5-Star Picker -->
+            <div id="starRatingPicker" class="flex items-center gap-1 text-base text-slate-600 cursor-pointer">
+              <i class="fa-solid fa-star hover:text-amber-400 transition" onclick="selectStarRating(1)"></i>
+              <i class="fa-solid fa-star hover:text-amber-400 transition" onclick="selectStarRating(2)"></i>
+              <i class="fa-solid fa-star hover:text-amber-400 transition" onclick="selectStarRating(3)"></i>
+              <i class="fa-solid fa-star hover:text-amber-400 transition" onclick="selectStarRating(4)"></i>
+              <i class="fa-solid fa-star hover:text-amber-400 transition" onclick="selectStarRating(5)"></i>
+              <span id="starRatingValueText" class="text-xs font-bold text-amber-400 ml-2">5 Stars</span>
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <input id="reviewCommentInput" type="text" placeholder="Share your experience (e.g. Superb build quality, zero latency!)..." class="flex-1 text-xs px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-indigo-400">
+            <button onclick="submitProductReview()" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-xs rounded-xl shadow-md transition flex items-center gap-1.5 shrink-0">
+              <i class="fa-solid fa-paper-plane"></i> Post Review
+            </button>
+          </div>
+        </div>
+
+        <!-- Dynamic Reviews Feed -->
+        <div id="qvReviewsList" class="space-y-2.5 max-h-48 overflow-y-auto custom-scroll pr-1">
+          <!-- Dynamically inserted reviews -->
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ==================== REALISTIC PAYMENT GATEWAY MODAL ==================== -->
+  <div id="paymentGatewayModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div class="fixed inset-0 bg-black/80 backdrop-blur-md" onclick="closePaymentGateway()"></div>
+    <div class="relative glass-dark rounded-3xl max-w-md w-full border border-white/10 shadow-2xl p-6 z-10 space-y-5">
+      <div class="flex items-center justify-between border-b border-white/10 pb-4">
+        <div class="flex items-center gap-2">
+          <div class="h-8 w-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
+            <i class="fa-solid fa-lock"></i>
+          </div>
+          <div>
+            <h4 class="text-sm font-extrabold text-white">NexPay Secure Gateway</h4>
+            <p class="text-[10px] text-slate-400">256-Bit SSL Encrypted &bull; PCI-DSS Level 1</p>
+          </div>
+        </div>
+        <button onclick="closePaymentGateway()" class="text-slate-400 hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="bg-slate-900/80 p-4 rounded-2xl border border-white/5 flex items-center justify-between">
+        <div>
+          <span class="text-[11px] text-slate-400">Order Reference</span>
+          <div id="payOrderRef" class="font-mono text-xs font-bold text-white">#ORD-000000</div>
+        </div>
+        <div class="text-right">
+          <span class="text-[11px] text-slate-400">Amount Due</span>
+          <div id="payAmountDue" class="text-lg font-black text-emerald-400">₹0</div>
+        </div>
+      </div>
+
+      <!-- Payment Tabs -->
+      <div class="space-y-3">
+        <div class="grid grid-cols-3 gap-1.5 p-1 bg-slate-950 rounded-xl border border-white/10 text-xs text-center font-semibold text-slate-400">
+          <button type="button" onclick="switchPayTab('upi')" id="tabBtnUpi" class="py-1.5 rounded-lg bg-indigo-600 text-white font-bold transition">UPI / QR</button>
+          <button type="button" onclick="switchPayTab('card')" id="tabBtnCard" class="py-1.5 rounded-lg hover:text-white transition">Card</button>
+          <button type="button" onclick="switchPayTab('cod')" id="tabBtnCod" class="py-1.5 rounded-lg hover:text-white transition">COD</button>
+        </div>
+
+        <!-- UPI Tab Content -->
+        <div id="payTabContentUpi" class="space-y-2">
+          <label class="text-[11px] font-bold text-slate-300">Instant UPI Virtual Payment Address (VPA)</label>
+          <div class="relative">
+            <input type="text" id="upiVpaInput" value="customer@okaxis" class="w-full text-xs p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white pl-8 focus:outline-none focus:border-indigo-500">
+            <i class="fa-brands fa-google-pay text-slate-400 absolute left-2.5 top-3 text-xs"></i>
+          </div>
+          <div class="flex items-center justify-between text-[10px] text-slate-400 pt-1">
+            <span>Supported: GPay &bull; PhonePe &bull; Paytm &bull; BHIM</span>
+            <span class="text-emerald-400 font-semibold"><i class="fa-solid fa-check"></i> Zero Surcharge</span>
+          </div>
+        </div>
+
+        <!-- Card Tab Content -->
+        <div id="payTabContentCard" class="space-y-2 hidden">
+          <label class="text-[11px] font-bold text-slate-300">Card Number</label>
+          <input type="text" value="4532 &bull;&bull;&bull;&bull; &bull;&bull;&bull;&bull; 8921" class="w-full text-xs p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none font-mono">
+          <div class="grid grid-cols-2 gap-2">
+            <input type="text" value="12/28" placeholder="MM/YY" class="text-xs p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono">
+            <input type="password" value="882" placeholder="CVV" class="text-xs p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white font-mono">
+          </div>
+        </div>
+
+        <!-- COD Tab Content -->
+        <div id="payTabContentCod" class="p-3 bg-slate-950/60 rounded-xl border border-white/5 text-xs text-slate-300 space-y-1 hidden">
+          <div class="font-bold text-white flex items-center gap-1.5"><i class="fa-solid fa-hand-holding-dollar text-emerald-400"></i> Cash on Delivery</div>
+          <p class="text-[11px] text-slate-400">Simulate COD authorization. Status marked as paid upon warehouse dispatch.</p>
+        </div>
+      </div>
+
+      <button id="payConfirmBtn" onclick="executeGatewayPayment()" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-emerald-600/30 transition flex items-center justify-center gap-2">
+        <i class="fa-solid fa-shield-check"></i> Authorize &amp; Pay Now
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== OFFICIAL GST TAX INVOICE MODAL ==================== -->
+  <div id="taxInvoiceModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div class="fixed inset-0 bg-black/80 backdrop-blur-md" onclick="closeTaxInvoice()"></div>
+    <div class="relative bg-slate-900 border border-white/10 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-8 z-10 shadow-2xl space-y-6 text-slate-200 text-xs custom-scroll">
+      <div class="flex items-start justify-between border-b border-white/10 pb-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <div class="h-7 w-7 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-black text-xs">N</div>
+            <span class="font-extrabold text-base text-white">NexStore Enterprise Retail Ltd.</span>
+          </div>
+          <p class="text-[10px] text-slate-400 mt-1">GSTIN: 27AABCN8912K1Z4 &bull; HSN Code: 8471 &bull; Mumbai, MH</p>
+        </div>
+        <div class="text-right">
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Tax Invoice</span>
+          <div id="invoiceNumber" class="font-mono text-xs text-white font-bold mt-1">INV-2026-000000</div>
+          <div id="invoiceDate" class="text-[10px] text-slate-400">Date</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4 p-4 bg-slate-950/60 rounded-2xl border border-white/5">
+        <div>
+          <span class="text-[10px] text-slate-500 uppercase font-mono font-bold">Billed &amp; Shipped To:</span>
+          <div id="invoiceCustomerName" class="font-bold text-white text-xs mt-0.5">Customer Name</div>
+          <div id="invoiceCustomerAddress" class="text-[11px] text-slate-400">Delivery Address</div>
+        </div>
+        <div class="text-right">
+          <span class="text-[10px] text-slate-500 uppercase font-mono font-bold">Payment Status:</span>
+          <div class="font-bold text-emerald-400 text-xs mt-0.5"><i class="fa-solid fa-circle-check"></i> SIMULATED_PAID</div>
+          <div class="text-[10px] text-slate-400">Mode: 256-Bit Digital Clearance</div>
+        </div>
+      </div>
+
+      <div>
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="text-slate-400 border-b border-white/10 uppercase font-mono text-[10px]">
+            <tr>
+              <th class="pb-2">Item Description</th>
+              <th class="pb-2 text-center">Qty</th>
+              <th class="pb-2 text-right">Unit Price</th>
+              <th class="pb-2 text-right">Total (INR)</th>
+            </tr>
+          </thead>
+          <tbody id="invoiceItemsTableBody" class="divide-y divide-white/5">
+            <!-- Populated via script -->
+          </tbody>
+        </table>
+      </div>
+
+      <div class="border-t border-white/10 pt-4 space-y-1.5 text-right">
+        <div class="text-slate-400">GST (18% Integrated SGST+CGST included): <strong class="text-slate-300" id="invoiceGstAmount">₹0</strong></div>
+        <div class="text-sm font-extrabold text-white">Grand Total Paid: <strong class="text-emerald-400 text-lg font-black ml-1" id="invoiceGrandTotal">₹0</strong></div>
+      </div>
+
+      <div class="flex items-center justify-between pt-4 border-t border-white/10">
+        <button onclick="closeTaxInvoice()" class="px-4 py-2 bg-white/5 hover:bg-white/10 text-slate-300 rounded-xl text-xs font-semibold">
+          Close Window
+        </button>
+        <button onclick="window.print()" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-print"></i> Print / Download PDF
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SELLER ADD PRODUCT MODAL ==================== -->
+  <div id="addProductModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+    <div class="fixed inset-0 bg-black/80 backdrop-blur-md" onclick="closeAddProductModal()"></div>
+    <div class="relative glass-dark rounded-3xl max-w-lg w-full border border-white/10 shadow-2xl p-6 sm:p-8 z-10 space-y-5">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div class="flex items-center gap-2">
+          <div class="h-8 w-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
+            <i class="fa-solid fa-box-open"></i>
+          </div>
+          <div>
+            <h4 class="text-sm font-extrabold text-white">Publish New Product</h4>
+            <p class="text-[10px] text-slate-400">Add inventory SKU to live marketplace catalog</p>
+          </div>
+        </div>
+        <button onclick="closeAddProductModal()" class="text-slate-400 hover:text-white">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form id="createProductForm" onsubmit="submitNewProduct(event)" class="space-y-3.5 text-xs">
+        <div>
+          <label class="text-[11px] font-bold text-slate-300 block mb-1">Product Title</label>
+          <input type="text" id="newProdName" placeholder="e.g. Mechanical Gaming Keyboard" required class="w-full text-xs p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-[11px] font-bold text-slate-300 block mb-1">Category</label>
+            <select id="newProdCategory" required class="w-full text-xs p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-indigo-500">
+              <!-- Populated via loadCategories -->
+            </select>
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-300 block mb-1">Price (₹ INR)</label>
+            <input type="number" id="newProdPrice" placeholder="1299" min="1" required class="w-full text-xs p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-indigo-500">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="text-[11px] font-bold text-slate-300 block mb-1">Stock Units</label>
+            <input type="number" id="newProdStock" placeholder="20" min="0" required class="w-full text-xs p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-indigo-500">
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-300 block mb-1">Low-Stock Alert</label>
+            <input type="number" id="newProdThreshold" placeholder="5" min="1" value="5" class="w-full text-xs p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-indigo-500">
+          </div>
+          <div>
+            <label class="text-[11px] font-bold text-slate-300 block mb-1">SKU Code</label>
+            <div class="flex items-center gap-1">
+              <input type="text" id="newProdSku" placeholder="ELE-KEY-99" required class="w-full text-xs p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white uppercase font-mono">
+              <button type="button" onclick="generateAutoSku()" class="p-2.5 bg-white/5 hover:bg-white/10 rounded-xl border border-white/10 text-[10px] font-bold text-indigo-300" title="Generate Random SKU">
+                <i class="fa-solid fa-wand-magic-sparkles"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="text-[11px] font-bold text-slate-300 block mb-1">Specifications &amp; Overview</label>
+          <textarea id="newProdDesc" rows="2" placeholder="Enterprise-grade features..." class="w-full text-xs p-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-indigo-500"></textarea>
+        </div>
+
+        <button type="submit" id="createProductSubmitBtn" class="w-full py-3 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-emerald-600/30 transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-cloud-arrow-up"></i> Publish Product to Catalog
+        </button>
+      </form>
+    </div>
+  </div>
+    </div>
+  </div>
+
+  <!-- ==================== CONTROLLER SCRIPT ==================== -->
+  <script>
+    let currentUser = null;
+    let accessToken = localStorage.getItem("token") || null;
+    let socket = null;
+    let allProducts = [];
+    let currentCategoryFilter = "";
+    let activeCategoriesMap = {};
+    let cartMap = {};
+    let currentCartItems = [];
+    let isSoundEnabled = true;
+    let activePayOrderId = null;
+    let activePayAmount = 0;
+    let activePayRef = "";
+    let quickViewProductId = null;
+
+    // Feature Upgrades: Wishlist, Coupons, Reviews, Orders Filter & Chart.js instances
+    let wishlistProductIds = JSON.parse(localStorage.getItem("nex_wishlist_ids") || "[]");
+    let appliedCoupon = null; // { code: 'CAPSTONE20', type: 'percent', value: 20 }
+    let selectedStarRating = 5;
+    let activeOrdersList = [];
+    let activeOrderStatusFilter = 'all';
+    let categoryDonutChartInstance = null;
+    let stockRadarChartInstance = null;
+
+    const audioCtx = (typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext)) ? new (window.AudioContext || window.webkitAudioContext)() : null;
+
+    function playAudioChime(type = 'cart') {
+      if (!isSoundEnabled || !audioCtx) return;
+      try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+
+        if (type === 'cart') {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        } else if (type === 'order') {
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.connect(g);
+            g.connect(audioCtx.destination);
+            o.type = 'triangle';
+            o.frequency.setValueAtTime(freq, now + idx * 0.08);
+            g.gain.setValueAtTime(0.12, now + idx * 0.08);
+            g.gain.exponentialRampToValueAtTime(0.005, now + idx * 0.08 + 0.35);
+            o.start(now + idx * 0.08);
+            o.stop(now + idx * 0.08 + 0.35);
+          });
+        } else if (type === 'alert') {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.setValueAtTime(330, now + 0.1);
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        }
+      } catch (e) {}
+    }
+
+    function toggleSoundFx() {
+      isSoundEnabled = !isSoundEnabled;
+      const btn = document.getElementById("soundToggleBtn");
+      if (btn) {
+        btn.innerHTML = isSoundEnabled
+          ? `<i class="fa-solid fa-volume-high text-emerald-400"></i>`
+          : `<i class="fa-solid fa-volume-xmark text-slate-500"></i>`;
+      }
+      showToast("Audio Preference", isSoundEnabled ? "Sound Effects Activated" : "Sound Effects Muted", 'info');
+    }
+
+    const productImages = {
+      "Wireless Mouse": "https://images.unsplash.com/photo-1527864550417-7fd91fc51a46?w=600&auto=format&fit=crop&q=80",
+      "Keyboard": "https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=600&auto=format&fit=crop&q=80",
+      "Gel Pen Pack": "https://images.unsplash.com/photo-1583485088034-697b5bc54ccd?w=600&auto=format&fit=crop&q=80",
+      "Desk Lamp": "https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=600&auto=format&fit=crop&q=80"
+    };
+    const defaultProductImage = "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80";
+
+    // Toast Alert
+    function showToast(title, message, type = 'info') {
+      const container = document.getElementById("toastBox");
+      const toast = document.createElement("div");
+      toast.className = `pointer-events-auto p-4 rounded-2xl shadow-2xl border flex items-start gap-3 toast-anim ${
+        type === 'success' ? 'bg-slate-900 border-emerald-500 text-white' :
+        type === 'warning' ? 'bg-slate-900 border-amber-500 text-white' :
+        type === 'error' ? 'bg-slate-900 border-rose-500 text-white' :
+        'bg-slate-900 border-indigo-500 text-white'
+      }`;
+      
+      const icon = type === 'success' ? 'fa-circle-check text-emerald-400' :
+                   type === 'warning' ? 'fa-triangle-exclamation text-amber-400' :
+                   type === 'error' ? 'fa-circle-xmark text-rose-400' : 'fa-bell text-indigo-400';
+
+      toast.innerHTML = `
+        <i class="fa-solid ${icon} text-lg mt-0.5"></i>
+        <div class="flex-1 min-w-0">
+          <div class="font-bold text-xs uppercase tracking-wider text-slate-200">${title}</div>
+          <div class="text-xs text-slate-300 mt-0.5 leading-snug">${message}</div>
+        </div>
+      `;
+      container.appendChild(toast);
+      setTimeout(() => toast.remove(), 4500);
+    }
+
+    function logEvent(event, data) {
+      const stream = document.getElementById("eventStreamBox");
+      if (!stream) return;
+      const row = document.createElement("div");
+      row.className = "p-2 bg-slate-900/60 border border-white/5 rounded-lg space-y-0.5";
+      row.innerHTML = `
+        <div class="flex items-center justify-between text-[10px] text-slate-400">
+          <strong class="text-indigo-400">${event}</strong>
+          <span>${new Date().toLocaleTimeString()}</span>
+        </div>
+        <div class="text-slate-300 text-[10px] truncate">${typeof data === 'object' ? JSON.stringify(data) : data}</div>
+      `;
+      stream.prepend(row);
+    }
+
+    function clearEventLogs() {
+      const stream = document.getElementById("eventStreamBox");
+      if (stream) stream.innerHTML = '<div class="text-slate-500 italic">Listening for Socket.IO events...</div>';
+    }
+
+    // Socket.IO Setup
+    function initSocket() {
+      if (!accessToken) return;
+      if (socket) socket.disconnect();
+      socket = io({
+        auth: { token: accessToken },
+        transports: ["websocket", "polling"]
+      });
+
+      socket.on("connect", () => {
+        logEvent("SOCKET_CONNECTED", `Socket ID: ${socket.id}`);
+      });
+
+      socket.on("connection:ready", (data) => {
+        logEvent("AUTHORIZED_ROOM", data.message || "Connected to user room");
+      });
+
+      socket.on("order:placed", (data) => {
+        playAudioChime('order');
+        showToast("Order Confirmed", `Order #${data.orderId.slice(-6)} placed for ₹${data.totalAmount}`, 'success');
+        logEvent("ORDER:PLACED", data);
+        loadProducts();
+        loadCart();
+        loadOrders();
+      });
+
+      socket.on("seller:new-order", (data) => {
+        playAudioChime('order');
+        showToast("🚨 Incoming Buyer Order!", `Order #${data.orderId.slice(-6)} received for your products! Added to dispatch hub.`, 'success');
+        logEvent("SELLER:NEW-ORDER", data);
+        if (currentUser && (currentUser.role === 'seller' || currentUser.role === 'admin')) {
+          loadSellerOrders();
+        }
+      });
+
+      socket.on("inventory:low-stock", (data) => {
+        playAudioChime('alert');
+        showToast("⚠️ Low Stock Alert", `Product "${data.name}" stock dropped to ${data.stock} units!`, 'warning');
+        logEvent("STOCK_LOW", data);
+        loadProducts();
+        loadAnalyticsReports();
+      });
+
+      socket.on("stock:updated", (data) => {
+        if (data.items && Array.isArray(data.items)) {
+          data.items.forEach(item => {
+            const p = allProducts.find(prod => String(prod._id) === String(item.productId));
+            if (p) {
+              p.stock = Math.max(0, p.stock - item.quantity);
+              const card = document.getElementById(`product-card-${p._id}`);
+              if (card) {
+                card.classList.add("ring-2", "ring-cyan-400");
+                setTimeout(() => card.classList.remove("ring-2", "ring-cyan-400"), 1000);
+              }
+            }
+          });
+          renderProducts(allProducts);
+        }
+      });
+
+      socket.on("order:status-updated", (data) => {
+        showToast("Order Dispatched / Updated", `Order #${data.orderId.slice(-6)} status: ${data.status.toUpperCase()}`, 'info');
+        logEvent("ORDER:STATUS", data);
+        loadOrders();
+        if (currentUser && (currentUser.role === 'seller' || currentUser.role === 'admin')) {
+          loadSellerOrders();
+        }
+      });
+
+      socket.on("product:updated", () => {
+        loadProducts();
+        loadCategories();
+      });
+    }
+
+    // Tab switcher
+    function setAuthMode(mode) {
+      const tabLogin = document.getElementById("authTabLogin");
+      const tabReg = document.getElementById("authTabRegister");
+      const formLogin = document.getElementById("signInForm");
+      const formReg = document.getElementById("signUpForm");
+
+      if (mode === 'login') {
+        tabLogin.className = "flex-1 py-2.5 rounded-xl bg-indigo-600 text-white transition flex items-center justify-center gap-2 shadow-md shadow-indigo-600/30";
+        tabReg.className = "flex-1 py-2.5 rounded-xl text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
+        formLogin.classList.remove("hidden");
+        formReg.classList.add("hidden");
+      } else {
+        tabReg.className = "flex-1 py-2.5 rounded-xl bg-emerald-600 text-white transition flex items-center justify-center gap-2 shadow-md shadow-emerald-600/30";
+        tabLogin.className = "flex-1 py-2.5 rounded-xl text-slate-400 hover:text-white transition flex items-center justify-center gap-2";
+        formReg.classList.remove("hidden");
+        formLogin.classList.add("hidden");
+      }
+    }
+
+    async function handleSignInSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById("authEmailInput").value.trim();
+      const pass = document.getElementById("authPasswordInput").value.trim();
+      await executeLogin(email, pass);
+    }
+
+    async function handleSignUpSubmit(e) {
+      e.preventDefault();
+      const name = document.getElementById("regNameInput").value.trim();
+      const email = document.getElementById("regEmailInput").value.trim();
+      const password = document.getElementById("regPasswordInput").value.trim();
+
+      const btn = document.getElementById("regSubmitBtn");
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Registering Account...`;
+
+      try {
+        const res = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, email, password })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Registration failed");
+
+        showToast("Account Created", "Registration complete! Signing you in...", 'success');
+        await executeLogin(email, password);
+      } catch (err) {
+        showToast("Registration Failed", err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="fa-solid fa-user-plus"></i> Create Account &amp; Sign In`;
+      }
+    }
+
+    function quickSelectAuth(email, pass) {
+      document.getElementById("authEmailInput").value = email;
+      document.getElementById("authPasswordInput").value = pass;
+      executeLogin(email, pass);
+    }
+
+    // Professional Multi-Stage Login Transition
+    async function executeLogin(email, password) {
+      const btn = document.getElementById("authSubmitBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Authenticating...`;
+      }
+
+      // Show Smooth Transition Overlay
+      const overlay = document.getElementById("authTransitionOverlay");
+      const title = document.getElementById("overlayTitle");
+      const subtitle = document.getElementById("overlaySubtitle");
+      const bar = document.getElementById("overlayProgressBar");
+
+      overlay.classList.remove("hidden");
+      setTimeout(() => { overlay.classList.remove("opacity-0"); }, 20);
+
+      title.innerText = "Authenticating Credentials...";
+      subtitle.innerText = "Validating user session with MongoDB Atlas...";
+      bar.style.width = "35%";
+
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Authentication failed");
+
+        accessToken = data.accessToken;
+        currentUser = data.user;
+        localStorage.setItem("token", accessToken);
+
+        // Stage 2: Handshake
+        title.innerText = "Establishing Real-Time Channel...";
+        subtitle.innerText = "Joining private Socket.IO room and syncing catalog...";
+        bar.style.width = "75%";
+        await new Promise(r => setTimeout(r, 400));
+
+        // Stage 3: Ready
+        title.innerText = `Welcome, ${currentUser.name}!`;
+        subtitle.innerText = `Access Granted (${currentUser.role.toUpperCase()} MODE). Loading Marketplace...`;
+        bar.style.width = "100%";
+        await new Promise(r => setTimeout(r, 350));
+
+        // Smooth dissolve into dashboard
+        overlay.classList.add("opacity-0");
+        setTimeout(() => {
+          overlay.classList.add("hidden");
+          showMainDashboard();
+        }, 400);
+
+      } catch (err) {
+        overlay.classList.add("opacity-0");
+        setTimeout(() => overlay.classList.add("hidden"), 300);
+        showToast("Login Failed", err.message, 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `<i class="fa-solid fa-arrow-right-to-bracket"></i> Sign In &amp; Enter Platform`;
+        }
+      }
+    }
+
+    async function showMainDashboard() {
+      const authScreen = document.getElementById("authScreen");
+      const dashScreen = document.getElementById("mainDashboardScreen");
+
+      authScreen.classList.add("opacity-0");
+      setTimeout(() => {
+        authScreen.classList.add("hidden");
+        dashScreen.classList.remove("hidden");
+        setTimeout(() => { dashScreen.classList.remove("opacity-0"); }, 30);
+      }, 300);
+
+      // Populate user info
+      document.getElementById("dashUserName").innerText = currentUser.name.split(" ")[0];
+      document.getElementById("dashUserRole").innerText = currentUser.role;
+      document.getElementById("dashAvatar").innerText = currentUser.name[0];
+
+      // Role conditional views
+      const isSellerOrAdmin = currentUser.role === "seller" || currentUser.role === "admin";
+      const isAdmin = currentUser.role === "admin";
+
+      const navAddBtn = document.getElementById("navAddProductBtn");
+      const navSellerLink = document.getElementById("navSellerOrdersLink");
+      const navAdminLink = document.getElementById("navAdminUsersLink");
+      const sellerSec = document.getElementById("main-seller-orders");
+      const adminSec = document.getElementById("main-admin-users");
+
+      if (navAddBtn) navAddBtn.style.display = isSellerOrAdmin ? "inline-flex" : "none";
+      if (navSellerLink) navSellerLink.style.display = isSellerOrAdmin ? "inline-flex" : "none";
+      if (sellerSec) {
+        if (isSellerOrAdmin) sellerSec.classList.remove("hidden");
+        else sellerSec.classList.add("hidden");
+      }
+
+      if (navAdminLink) navAdminLink.style.display = isAdmin ? "inline-flex" : "none";
+      if (adminSec) {
+        if (isAdmin) adminSec.classList.remove("hidden");
+        else adminSec.classList.add("hidden");
+      }
+
+      // Init live features
+      initSocket();
+      await loadCart();
+      await loadProducts();
+      await loadOrders();
+      if (isSellerOrAdmin) await loadSellerOrders();
+      if (isAdmin) await loadAdminUsers();
+      await loadAnalyticsReports();
+    }
+
+    function logoutToLoginScreen() {
+      currentUser = null;
+      accessToken = null;
+      localStorage.removeItem("token");
+      if (socket) socket.disconnect();
+
+      const authScreen = document.getElementById("authScreen");
+      const dashScreen = document.getElementById("mainDashboardScreen");
+
+      dashScreen.classList.add("opacity-0");
+      setTimeout(() => {
+        dashScreen.classList.add("hidden");
+        authScreen.classList.remove("hidden");
+        setTimeout(() => { authScreen.classList.remove("opacity-0"); }, 30);
+      }, 300);
+
+      showToast("Signed Out", "You have returned to the login portal.", 'info');
+    }
+
+    // Categories
+    async function loadCategories() {
+      try {
+        const res = await fetch("/api/categories");
+        const cats = await res.json();
+        cats.forEach(c => { activeCategoriesMap[c._id] = c.name; });
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    // Products
+    async function loadProducts() {
+      try {
+        const res = await fetch("/api/products?limit=50");
+        const data = await res.json();
+        allProducts = data.products || [];
+        renderProducts(allProducts);
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function renderProducts(products) {
+      const grid = document.getElementById("productGrid");
+      const counter = document.getElementById("productCounter");
+      if (counter) counter.innerText = `${products.length} Products Live`;
+      if (!grid) return;
+      grid.innerHTML = "";
+
+      if (products.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full glass-dark p-12 text-center rounded-2xl border border-white/10">
+            <i class="fa-solid fa-box-open text-4xl text-slate-600 mb-2"></i>
+            <p class="text-sm font-semibold text-slate-400">No products match your active search or filters.</p>
+            <button onclick="resetFilters()" class="mt-3 text-xs bg-indigo-600 text-white px-4 py-2 rounded-xl font-bold">Clear Filters</button>
+          </div>
+        `;
+        return;
+      }
+
+      products.forEach(p => {
+        const inCartQty = cartMap[p._id] || 0;
+        const isLow = p.stock <= p.lowStockThreshold;
+        const isOut = p.stock === 0;
+        const isWishlisted = isProductInWishlist(p._id);
+        const imgUrl = productImages[p.name] || defaultProductImage;
+        const categoryName = p.category?.name || activeCategoriesMap[p.category] || "General";
+
+        const card = document.createElement("div");
+        card.id = `product-card-${p._id}`;
+        card.className = `glass-dark rounded-3xl overflow-hidden border transition-all duration-300 flex flex-col justify-between group relative ${
+          inCartQty > 0
+            ? 'border-emerald-500/60 ring-2 ring-emerald-500/40 shadow-xl shadow-emerald-950/50 bg-gradient-to-b from-slate-900/90 to-emerald-950/20'
+            : 'border-white/10 hover:border-indigo-500/40 hover:shadow-2xl'
+        }`;
+
+        card.innerHTML = `
+          <div>
+            <div onclick="openQuickView('${p._id}')" class="relative bg-slate-900/80 h-48 overflow-hidden flex items-center justify-center p-4 border-b border-white/5 cursor-pointer">
+              <img src="${imgUrl}" alt="${p.name}" class="h-full w-full object-contain group-hover:scale-105 transition-transform duration-300">
+              
+              <!-- Wishlist Heart Button -->
+              <button onclick="event.stopPropagation(); toggleWishlist('${p._id}')" class="absolute top-3 right-3 h-8 w-8 rounded-full bg-slate-950/80 hover:bg-slate-900 text-white border border-white/15 flex items-center justify-center transition active:scale-90 z-20 shadow-lg" title="${isWishlisted ? 'Remove from Wishlist' : 'Save to Wishlist'}">
+                <i class="${isWishlisted ? 'fa-solid text-pink-500 animate-pulse' : 'fa-regular text-slate-300 hover:text-pink-400'} fa-heart text-xs"></i>
+              </button>
+
+              <div class="absolute top-3 left-3 flex flex-col gap-1 items-start z-10">
+                ${inCartQty > 0 ? `
+                  <span class="bg-emerald-500 text-slate-950 text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-lg shadow-emerald-500/30 flex items-center gap-1">
+                    <i class="fa-solid fa-check"></i> IN CART (${inCartQty})
+                  </span>
+                ` : ''}
+                ${isLow && !isOut ? `
+                  <span class="bg-rose-500 text-white text-[9px] font-black px-2.5 py-0.5 rounded-full shadow-lg flex items-center gap-1">
+                    <i class="fa-solid fa-triangle-exclamation"></i> LOW STOCK: ${p.stock} LEFT
+                  </span>
+                ` : ''}
+                ${isOut ? `
+                  <span class="bg-slate-800 text-white text-[9px] font-black px-2.5 py-0.5 rounded-full shadow-lg">
+                    OUT OF STOCK
+                  </span>
+                ` : ''}
+              </div>
+
+              <span class="absolute bottom-3 right-3 bg-black/60 backdrop-blur text-slate-300 text-[10px] font-bold px-2 py-0.5 rounded-lg border border-white/10">
+                ${categoryName}
+              </span>
+            </div>
+
+            <div class="p-5 space-y-2">
+              <div class="flex items-center justify-between text-[11px] text-slate-400">
+                <span>SKU: <span class="font-mono text-slate-300 font-semibold">${p.sku}</span></span>
+                <span class="${isLow ? 'text-rose-400 font-extrabold' : 'text-emerald-400 font-bold'}">
+                  ${p.stock} units
+                </span>
+              </div>
+
+              <h3 onclick="openQuickView('${p._id}')" class="font-bold text-sm text-white group-hover:text-indigo-400 transition-colors line-clamp-1 cursor-pointer" title="Click to Quick View">${p.name}</h3>
+              <p class="text-xs text-slate-400 line-clamp-2 leading-relaxed">${p.description || 'Enterprise verified hardware product'}</p>
+
+              <div class="pt-2 flex items-baseline gap-2">
+                <span class="text-xl font-black text-white">₹${p.price}</span>
+                <span class="text-xs text-slate-500 line-through">₹${Math.round(p.price * 1.35)}</span>
+                <span class="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">Save 26%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-5 pt-0 mt-2">
+            ${inCartQty > 0 ? `
+              <div class="grid grid-cols-2 gap-2">
+                <div class="flex items-center justify-between bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-2 py-1">
+                  <button onclick="updateCartQuantity('${p._id}', ${inCartQty - 1})" class="h-7 w-7 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/60 text-emerald-300 font-bold flex items-center justify-center text-xs transition active:scale-90" title="Decrease">
+                    <i class="fa-solid fa-minus"></i>
+                  </button>
+                  <span class="text-xs font-black text-emerald-300 font-mono">${inCartQty} in cart</span>
+                  <button onclick="updateCartQuantity('${p._id}', ${inCartQty + 1})" ${p.stock <= inCartQty ? 'disabled' : ''} class="h-7 w-7 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/60 disabled:opacity-30 text-emerald-300 font-bold flex items-center justify-center text-xs transition active:scale-90" title="Add More">
+                    <i class="fa-solid fa-plus"></i>
+                  </button>
+                </div>
+                <button onclick="toggleCartDrawer(true)" class="py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-1.5 transition active:scale-95">
+                  <i class="fa-solid fa-bag-shopping"></i> View Cart
+                </button>
+              </div>
+            ` : `
+              <div class="grid grid-cols-2 gap-2">
+                <button 
+                  onclick="addToCart('${p._id}')" 
+                  ${isOut ? 'disabled' : ''}
+                  class="py-2.5 bg-white/5 hover:bg-white/10 active:scale-95 disabled:bg-slate-800 disabled:cursor-not-allowed text-slate-200 font-bold text-xs rounded-xl border border-white/10 transition flex items-center justify-center gap-1.5"
+                >
+                  <i class="fa-solid fa-cart-plus text-slate-400"></i> Add to Cart
+                </button>
+                <button 
+                  onclick="instantBuy('${p._id}')" 
+                  ${isOut ? 'disabled' : ''}
+                  class="py-2.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 disabled:bg-slate-800 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl transition shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-1.5"
+                >
+                  <i class="fa-solid fa-bolt"></i> Buy Now
+                </button>
+              </div>
+            `}
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    // Filter Logic
+    function applyFilters() {
+      const minPrice = parseFloat(document.getElementById("minPriceInput").value) || 0;
+      const maxPrice = parseFloat(document.getElementById("maxPriceInput").value) || Infinity;
+      const inStockOnly = document.getElementById("inStockCheckbox").checked;
+      const [sortField, sortDir] = document.getElementById("sortSelect").value.split("-");
+
+      let filtered = allProducts.filter(p => {
+        const matchesCategory = !currentCategoryFilter || (p.category?.name === currentCategoryFilter || p.category === currentCategoryFilter);
+        const matchesPrice = p.price >= minPrice && p.price <= maxPrice;
+        const matchesStock = !inStockOnly || p.stock > 0;
+        return matchesCategory && matchesPrice && matchesStock;
+      });
+
+      filtered.sort((a, b) => {
+        let valA = a[sortField];
+        let valB = b[sortField];
+        if (typeof valA === 'string') return sortDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+        return sortDir === 'asc' ? valA - valB : valB - valA;
+      });
+
+      renderProducts(filtered);
+    }
+
+    function filterByCategory(cat) {
+      currentCategoryFilter = cat;
+      document.querySelectorAll(".cat-pill").forEach(el => {
+        if ((!cat && el.innerText.includes("All Items")) || (cat && el.innerText.includes(cat))) {
+          el.className = "cat-pill px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white font-semibold transition";
+        } else {
+          el.className = "cat-pill px-3.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-semibold transition";
+        }
+      });
+      applyFilters();
+    }
+
+    function filterLowStock() {
+      const lowStockProducts = allProducts.filter(p => p.stock <= p.lowStockThreshold);
+      renderProducts(lowStockProducts);
+    }
+
+    function resetFilters() {
+      document.getElementById("minPriceInput").value = "";
+      document.getElementById("maxPriceInput").value = "";
+      document.getElementById("inStockCheckbox").checked = false;
+      document.getElementById("sortSelect").value = "createdAt-desc";
+      filterByCategory("");
+    }
+
+    // Cart Operations
+    async function loadCart() {
+      if (!accessToken) return;
+      try {
+        const res = await fetch("/api/cart", {
+          headers: { "Authorization": `Bearer ${accessToken}` }
+        });
+        const data = await res.json();
+        const cart = data.cart || data;
+        const items = cart.items || [];
+        
+        let total = 0;
+        let totalCount = 0;
+        cartMap = {};
+        currentCartItems = items;
+
+        items.forEach(item => {
+          const p = item.product || {};
+          const pid = String(p._id || item.product);
+          const price = p.price != null ? p.price : (item.price || 0);
+          cartMap[pid] = (cartMap[pid] || 0) + item.quantity;
+          total += price * item.quantity;
+          totalCount += item.quantity;
+        });
+
+        // Update nav badge and drawer badge
+        const badge1 = document.getElementById("dashCartBadge");
+        const badge2 = document.getElementById("drawerBadge");
+        if (badge1) badge1.innerText = totalCount;
+        if (badge2) badge2.innerText = totalCount;
+
+        // Calculate Coupon Discount
+        let discount = 0;
+        if (appliedCoupon) {
+          if (appliedCoupon.type === 'percent') {
+            discount = Math.round((total * appliedCoupon.value) / 100);
+          } else if (appliedCoupon.type === 'flat') {
+            discount = Math.min(appliedCoupon.value, total);
+          }
+        }
+        const finalTotal = Math.max(0, total - discount);
+
+        // Update drawer pricing
+        const subtotalEl = document.getElementById("cartSubtotal");
+        const totalEl = document.getElementById("cartTotal");
+        const discountRow = document.getElementById("cartDiscountRow");
+        const discountAmtEl = document.getElementById("cartDiscountAmount");
+        const couponBadge = document.getElementById("couponStatusBadge");
+
+        if (subtotalEl) subtotalEl.innerText = `₹${total.toLocaleString('en-IN')}`;
+        if (discount > 0 && appliedCoupon) {
+          if (discountRow) discountRow.classList.remove("hidden");
+          if (discountAmtEl) discountAmtEl.innerText = `-₹${discount.toLocaleString('en-IN')}`;
+          if (couponBadge) couponBadge.classList.remove("hidden");
+        } else {
+          if (discountRow) discountRow.classList.add("hidden");
+          if (couponBadge) couponBadge.classList.add("hidden");
+        }
+        if (totalEl) totalEl.innerText = `₹${finalTotal.toLocaleString('en-IN')}`;
+
+        // Update floating bottom bar
+        const floatBar = document.getElementById("floatingCartBar");
+        const floatCount = document.getElementById("floatCartCount");
+        const floatTotal = document.getElementById("floatCartTotal");
+        if (floatBar) {
+          if (totalCount > 0) {
+            floatBar.classList.remove("hidden");
+            if (floatCount) floatCount.innerText = `${totalCount} item${totalCount > 1 ? 's' : ''}`;
+            if (floatTotal) floatTotal.innerText = `₹${finalTotal.toLocaleString('en-IN')}`;
+          } else {
+            floatBar.classList.add("hidden");
+          }
+        }
+
+        // Render Cart Items inside Drawer
+        const container = document.getElementById("cartItemList");
+        const checkoutBtn = document.getElementById("checkoutBtn");
+        
+        if (items.length === 0) {
+          if (checkoutBtn) checkoutBtn.disabled = true;
+          container.innerHTML = `
+            <div class="text-center py-16 text-slate-500 text-xs space-y-3">
+              <div class="h-16 w-16 mx-auto rounded-full bg-white/5 border border-white/10 flex items-center justify-center">
+                <i class="fa-solid fa-bag-shopping text-3xl text-slate-500"></i>
+              </div>
+              <p class="font-semibold text-slate-400">Your shopping cart is empty.</p>
+              <p class="text-[11px] text-slate-500">Add enterprise gear from the catalog to place an order.</p>
+              <button onclick="toggleCartDrawer(false)" class="mt-2 px-4 py-2 bg-indigo-600/30 hover:bg-indigo-600 text-indigo-300 hover:text-white rounded-xl text-xs font-bold transition">
+                Browse Marketplace
+              </button>
+            </div>
+          `;
+        } else {
+          if (checkoutBtn) checkoutBtn.disabled = false;
+          container.innerHTML = "";
+          items.forEach(item => {
+            const p = item.product || {};
+            const pid = String(p._id || item.product);
+            const img = productImages[p.name] || defaultProductImage;
+            const unitPrice = p.price != null ? p.price : (item.price || 0);
+            const row = document.createElement("div");
+            row.className = "flex items-center gap-3 p-3.5 bg-slate-900/80 border border-white/10 rounded-2xl hover:border-emerald-500/30 transition";
+            row.innerHTML = `
+              <img src="${img}" class="h-14 w-14 object-contain bg-white/5 rounded-xl p-1.5 border border-white/10 flex-shrink-0">
+              <div class="flex-1 min-w-0">
+                <div class="font-bold text-xs text-white truncate">${p.name || 'Product'}</div>
+                <div class="text-[11px] text-slate-400">₹${unitPrice} each</div>
+                <div class="flex items-center gap-2 mt-2">
+                  <div class="flex items-center border border-white/10 rounded-lg overflow-hidden bg-slate-950">
+                    <button onclick="updateCartQuantity('${pid}', ${item.quantity - 1})" class="h-6 w-6 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 text-xs transition" title="Decrease">
+                      <i class="fa-solid fa-minus text-[10px]"></i>
+                    </button>
+                    <span class="px-2 text-xs font-bold font-mono text-white">${item.quantity}</span>
+                    <button onclick="updateCartQuantity('${pid}', ${item.quantity + 1})" class="h-6 w-6 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 text-xs transition" title="Increase">
+                      <i class="fa-solid fa-plus text-[10px]"></i>
+                    </button>
+                  </div>
+                  <span class="text-emerald-400 font-extrabold text-xs">₹${(unitPrice * item.quantity).toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+              <button onclick="removeFromCart('${pid}')" class="text-slate-500 hover:text-rose-400 p-2 text-sm transition" title="Remove Item">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            `;
+            container.appendChild(row);
+          });
+        }
+
+        // Re-render catalog cards with updated in-cart badges and counts
+        if (allProducts && allProducts.length > 0) {
+          renderProducts(allProducts);
+        }
+      } catch (err) {
+        console.error("Cart fetch error:", err);
+      }
+    }
+
+    async function addToCart(productId) {
+      if (!accessToken) {
+        showToast("Session Expired", "Please authenticate first", 'warning');
+        return;
+      }
+      playAudioChime('cart');
+      try {
+        const res = await fetch("/api/cart/items", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${accessToken}`
+          },
+          body: JSON.stringify({ productId, quantity: 1 })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Failed to add item");
+        showToast("Cart Updated", "Product added to cart successfully!", 'success');
+        await loadCart();
+      } catch (err) {
+        showToast("Cart Error", err.message, 'error');
+      }
+    }
+
+    async function updateCartQuantity(productId, quantity) {
+      if (!accessToken) return;
+      try {
+        if (quantity <= 0) {
+          await removeFromCart(productId);
+          return;
+        }
+        const res = await fetch(`/api/cart/items/${productId}`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${accessToken}`
+          },
+          body: JSON.stringify({ quantity })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Failed to update quantity");
+        await loadCart();
+      } catch (err) {
+        showToast("Cart Update Failed", err.message, 'error');
+      }
+    }
+
+    async function removeFromCart(productId) {
+      try {
+        await fetch(`/api/cart/items/${productId}`, {
+          method: "DELETE",
+          headers: { "Authorization": `Bearer ${accessToken}` }
+        });
+        showToast("Item Removed", "Product removed from cart", 'info');
+        await loadCart();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function toggleCartDrawer(open) {
+      const drawer = document.getElementById("cartDrawer");
+      const backdrop = document.getElementById("cartBackdrop");
+      if (open) {
+        backdrop.classList.remove("hidden");
+        drawer.classList.remove("translate-x-full");
+      } else {
+        drawer.classList.add("translate-x-full");
+        backdrop.classList.add("hidden");
+      }
+    }
+
+    async function instantBuy(productId) {
+      await addToCart(productId);
+      toggleCartDrawer(true);
+    }
+
+    // Checkout & Order Placement
+    async function submitCheckout() {
+      if (!accessToken) {
+        showToast("Sign In Required", "Please sign in to place orders", 'warning');
+        return;
+      }
+      const address = document.getElementById("checkoutAddressField").value.trim();
+      if (!address) {
+        showToast("Address Required", "Please provide a valid delivery address", 'warning');
+        return;
+      }
+
+      const btn = document.getElementById("checkoutBtn");
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Securing Inventory &amp; Placing Order...`;
+
+      try {
+        const res = await fetch("/api/orders", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${accessToken}`
+          },
+          body: JSON.stringify({ deliveryAddress: address })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Order placement failed");
+
+        // Close drawer immediately
+        toggleCartDrawer(false);
+
+        // Success Celebration Toast
+        showToast(
+          "🎉 Order Placed Successfully!",
+          `Order #${data.order._id.slice(-6)} placed for ₹${data.order.totalAmount.toLocaleString('en-IN')}. Stock decremented via MongoDB Transaction.`,
+          'success'
+        );
+
+        // Reload data
+        await loadCart();
+        await loadProducts();
+        await loadOrders();
+        await loadAnalyticsReports();
+
+        // Smooth scroll to Orders Section so user directly sees the order
+        setTimeout(() => {
+          const ordersSection = document.getElementById("main-orders");
+          if (ordersSection) {
+            ordersSection.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }, 300);
+      } catch (err) {
+        showToast("Order Rejected", err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="fa-solid fa-bolt"></i> Place Order (Atomic Transaction)`;
+      }
+    }
+
+    // Orders History
+    async function loadOrders() {
+      const container = document.getElementById("orderCardsContainer");
+      if (!container || !accessToken) return;
+
+      try {
+        const res = await fetch("/api/orders/my", {
+          headers: { "Authorization": `Bearer ${accessToken}` }
+        });
+        const data = await res.json();
+        const orders = Array.isArray(data) ? data : (data.orders || []);
+        activeOrdersList = orders;
+        renderFilteredOrders();
+      } catch (err) {
+        console.error("Orders fetch error:", err);
+      }
+    }
+
+    function filterOrdersByStatus(status) {
+      activeOrderStatusFilter = status;
+      document.querySelectorAll(".order-tab-btn").forEach(btn => {
+        btn.classList.remove("active", "bg-sky-600", "text-white");
+        btn.classList.add("bg-white/5", "text-slate-300");
+      });
+      const activeBtn = document.getElementById(`orderTab-${status}`);
+      if (activeBtn) {
+        activeBtn.classList.add("active", "bg-sky-600", "text-white");
+        activeBtn.classList.remove("bg-white/5", "text-slate-300");
+      }
+      renderFilteredOrders();
+    }
+
+    function filterOrdersClient() {
+      renderFilteredOrders();
+    }
+
+    function resetOrderFilters() {
+      activeOrderStatusFilter = 'all';
+      const searchInput = document.getElementById("orderSearchInput");
+      if (searchInput) searchInput.value = "";
+      filterOrdersByStatus('all');
+    }
+
+    function renderFilteredOrders() {
+      const container = document.getElementById("orderCardsContainer");
+      if (!container) return;
+
+      const searchInput = document.getElementById("orderSearchInput");
+      const query = searchInput ? searchInput.value.trim().toLowerCase() : "";
+
+      // Update counters
+      const counts = {
+        all: activeOrdersList.length,
+        placed: activeOrdersList.filter(o => o.status === 'placed').length,
+        processing: activeOrdersList.filter(o => o.status === 'processing').length,
+        shipped: activeOrdersList.filter(o => o.status === 'shipped').length,
+        delivered: activeOrdersList.filter(o => o.status === 'delivered').length,
+        cancelled: activeOrdersList.filter(o => o.status === 'cancelled').length
+      };
+
+      Object.keys(counts).forEach(k => {
+        const el = document.getElementById(`orderCount-${k}`);
+        if (el) el.innerText = counts[k];
+      });
+
+      if (activeOrdersList.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 text-slate-500 text-xs space-y-2">
+            <i class="fa-solid fa-receipt text-3xl text-slate-600"></i>
+            <p>No orders recorded yet. Add items from the catalog and click Place Order!</p>
+          </div>
+        `;
+        return;
+      }
+
+      let filtered = activeOrdersList;
+      if (activeOrderStatusFilter !== 'all') {
+        filtered = filtered.filter(o => o.status === activeOrderStatusFilter);
+      }
+
+      if (query) {
+        filtered = filtered.filter(o => {
+          const matchId = (o._id || "").toLowerCase().includes(query);
+          const matchAddr = (o.deliveryAddress || "").toLowerCase().includes(query);
+          const matchItem = (o.items || []).some(item => (item.name || "").toLowerCase().includes(query));
+          return matchId || matchAddr || matchItem;
+        });
+      }
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 text-slate-500 text-xs space-y-2">
+            <i class="fa-solid fa-filter-circle-xmark text-3xl text-slate-600"></i>
+            <p>No orders matching filter "<strong>${activeOrderStatusFilter}</strong>"${query ? ` and search "${query}"` : ''}.</p>
+            <button onclick="resetOrderFilters()" class="mt-2 px-3 py-1.5 bg-sky-600/30 hover:bg-sky-600 text-sky-300 hover:text-white rounded-xl font-bold transition">
+              Reset Filters
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = "";
+      filtered.forEach(o => {
+        const card = document.createElement("div");
+        card.id = `order-${o._id}`;
+        card.className = "bg-slate-900/60 border border-white/10 rounded-2xl p-5 space-y-3.5 hover:border-sky-500/30 transition";
+        
+        const itemsHtml = (o.items || []).map(item => {
+          const price = item.unitPrice != null ? item.unitPrice : (item.price || 0);
+          return `
+            <div class="flex justify-between items-center text-xs">
+              <span class="text-slate-300 font-medium">${item.name} &times; ${item.quantity}</span>
+              <span class="font-bold text-white">₹${(price * item.quantity).toLocaleString('en-IN')}</span>
+            </div>
+          `;
+        }).join("");
+
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-3">
+            <div>
+              <span class="text-slate-400 text-xs">Order Ref:</span> <strong class="font-mono text-white text-xs">#${o._id}</strong>
+              <div class="text-[11px] text-slate-500 mt-0.5">${new Date(o.createdAt).toLocaleString()} &bull; <i class="fa-solid fa-location-dot text-indigo-400"></i> ${o.deliveryAddress || 'Standard Delivery'}</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                o.status === 'delivered' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
+                o.status === 'cancelled' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' :
+                'bg-sky-500/20 text-sky-300 border border-sky-500/30'
+              }">${o.status}</span>
+              <span class="px-2 py-0.5 rounded text-[10px] ${
+                o.payment === 'simulated_paid' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold' :
+                'bg-slate-800 text-slate-300 font-mono'
+              }">${o.payment}</span>
+            </div>
+          </div>
+
+          <!-- Amazon-style 4-stage tracking stepper -->
+          <div class="py-2.5 px-3.5 bg-slate-950/70 border border-white/5 rounded-xl space-y-2">
+            <div class="flex items-center justify-between text-[11px] font-bold text-slate-400">
+              <span><i class="fa-solid fa-route text-indigo-400"></i> Fulfillment Stepper</span>
+              <span class="font-mono text-emerald-400 uppercase text-[10px]">${o.status}</span>
+            </div>
+            ${o.status === 'cancelled' ? `
+              <div class="p-2 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
+                <i class="fa-solid fa-circle-xmark text-rose-400"></i>
+                <span>Order cancelled &bull; Inventory restored &bull; Refund: <strong>${o.payment}</strong></span>
+              </div>
+            ` : `
+              <div class="grid grid-cols-4 gap-2 pt-1 text-center text-[10px]">
+                <div class="space-y-1">
+                  <div class="h-1.5 rounded-full ${['placed', 'processing', 'shipped', 'delivered'].includes(o.status) ? 'bg-emerald-500 shadow-sm shadow-emerald-500/50' : 'bg-slate-800'}"></div>
+                  <span class="${['placed', 'processing', 'shipped', 'delivered'].includes(o.status) ? 'text-emerald-400 font-bold' : 'text-slate-500'}">1. Placed</span>
+                </div>
+                <div class="space-y-1">
+                  <div class="h-1.5 rounded-full ${['processing', 'shipped', 'delivered'].includes(o.status) ? 'bg-emerald-500 shadow-sm shadow-emerald-500/50' : 'bg-slate-800'}"></div>
+                  <span class="${['processing', 'shipped', 'delivered'].includes(o.status) ? 'text-emerald-400 font-bold' : 'text-slate-500'}">2. Processing</span>
+                </div>
+                <div class="space-y-1">
+                  <div class="h-1.5 rounded-full ${['shipped', 'delivered'].includes(o.status) ? 'bg-emerald-500 shadow-sm shadow-emerald-500/50' : 'bg-slate-800'}"></div>
+                  <span class="${['shipped', 'delivered'].includes(o.status) ? 'text-emerald-400 font-bold' : 'text-slate-500'}">3. Shipped</span>
+                </div>
+                <div class="space-y-1">
+                  <div class="h-1.5 rounded-full ${o.status === 'delivered' ? 'bg-emerald-500 shadow-sm shadow-emerald-500/50' : 'bg-slate-800'}"></div>
+                  <span class="${o.status === 'delivered' ? 'text-emerald-400 font-bold' : 'text-slate-500'}">4. Delivered</span>
+                </div>
+              </div>
+            `}
+          </div>
+
+          <div class="space-y-1.5 py-1">
+            ${itemsHtml}
+          </div>
+
+          <div class="flex items-center justify-between pt-3 border-t border-white/5">
+            <div>
+              <span class="text-xs text-slate-400">Total:</span>
+              <strong class="text-base text-emerald-400 font-black ml-1">₹${(o.totalAmount || 0).toLocaleString('en-IN')}</strong>
+            </div>
+            <div class="flex items-center gap-2">
+              ${o.payment === 'simulated_pending' && o.status !== 'cancelled' ? `
+                <button onclick="openPaymentGateway('${o._id}', ${o.totalAmount}, '${o._id.slice(-6)}')" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs shadow-lg shadow-emerald-600/30 transition flex items-center gap-1.5 active:scale-95">
+                  <i class="fa-solid fa-credit-card"></i> Pay via Gateway
+                </button>
+              ` : ''}
+              ${o.payment === 'simulated_paid' ? `
+                <button onclick="openTaxInvoice('${o._id}')" class="px-3.5 py-1.5 bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 rounded-xl font-bold text-xs transition flex items-center gap-1.5 active:scale-95">
+                  <i class="fa-solid fa-file-invoice"></i> View Tax Invoice
+                </button>
+              ` : ''}
+              ${o.status === 'placed' ? `
+                <button onclick="cancelOrder('${o._id}')" class="px-3.5 py-1.5 bg-rose-500/20 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/30 rounded-xl font-bold text-xs transition active:scale-95">
+                  Cancel &amp; Restore Stock
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    // Payment Gateway & Tax Invoice Handlers
+    function openPaymentGateway(orderId, amount, ref) {
+      activePayOrderId = orderId;
+      activePayAmount = amount;
+      activePayRef = ref;
+      document.getElementById("payOrderRef").innerText = `#${ref}`;
+      document.getElementById("payAmountDue").innerText = `₹${amount.toLocaleString('en-IN')}`;
+      document.getElementById("paymentGatewayModal").classList.remove("hidden");
+    }
+
+    function closePaymentGateway() {
+      document.getElementById("paymentGatewayModal").classList.add("hidden");
+    }
+
+    function switchPayTab(tab) {
+      const upi = document.getElementById("payTabContentUpi");
+      const card = document.getElementById("payTabContentCard");
+      const cod = document.getElementById("payTabContentCod");
+      const bUpi = document.getElementById("tabBtnUpi");
+      const bCard = document.getElementById("tabBtnCard");
+      const bCod = document.getElementById("tabBtnCod");
+
+      [upi, card, cod].forEach(el => el.classList.add("hidden"));
+      [bUpi, bCard, bCod].forEach(el => el.className = "py-1.5 rounded-lg hover:text-white transition");
+
+      if (tab === 'upi') {
+        upi.classList.remove("hidden");
+        bUpi.className = "py-1.5 rounded-lg bg-indigo-600 text-white font-bold transition";
+      } else if (tab === 'card') {
+        card.classList.remove("hidden");
+        bCard.className = "py-1.5 rounded-lg bg-indigo-600 text-white font-bold transition";
+      } else {
+        cod.classList.remove("hidden");
+        bCod.className = "py-1.5 rounded-lg bg-indigo-600 text-white font-bold transition";
+      }
+    }
+
+    async function executeGatewayPayment() {
+      if (!activePayOrderId || !accessToken) return;
+      const btn = document.getElementById("payConfirmBtn");
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Authorizing with Bank Gateway...`;
+
+      try {
+        await new Promise(r => setTimeout(r, 1200));
+        const res = await fetch(`/api/orders/${activePayOrderId}/pay`, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${accessToken}` }
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Payment processing failed");
+
+        playAudioChime('order');
+        showToast("Payment Captured", `Payment of ₹${activePayAmount.toLocaleString('en-IN')} approved! Reference: TXN_${Math.random().toString(36).substring(2, 9).toUpperCase()}`, 'success');
+        closePaymentGateway();
+        await loadOrders();
+        openTaxInvoice(activePayOrderId);
+      } catch (err) {
+        showToast("Payment Declined", err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="fa-solid fa-shield-check"></i> Authorize &amp; Pay Now`;
+      }
+    }
+
+    async function openTaxInvoice(orderId) {
+      if (!accessToken) return;
+      try {
+        const res = await fetch(`/api/orders/${orderId}`, {
+          headers: { "Authorization": `Bearer ${accessToken}` }
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Failed to load order invoice");
+        const order = data.order;
+
+        document.getElementById("invoiceNumber").innerText = `INV-2026-${order._id.slice(-6).toUpperCase()}`;
+        document.getElementById("invoiceDate").innerText = new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        document.getElementById("invoiceCustomerName").innerText = currentUser.name;
+        document.getElementById("invoiceCustomerAddress").innerText = order.deliveryAddress;
+
+        const tableBody = document.getElementById("invoiceItemsTableBody");
+        tableBody.innerHTML = "";
+        let subtotal = 0;
+        (order.items || []).forEach(item => {
+          const price = item.unitPrice || item.price || 0;
+          const total = price * item.quantity;
+          subtotal += total;
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td class="py-2.5 font-bold text-white">${item.name}</td>
+            <td class="py-2.5 text-center text-slate-300 font-mono">${item.quantity}</td>
+            <td class="py-2.5 text-right text-slate-400">₹${price.toLocaleString('en-IN')}</td>
+            <td class="py-2.5 text-right font-black text-emerald-400">₹${total.toLocaleString('en-IN')}</td>
+          `;
+          tableBody.appendChild(tr);
+        });
+
+        const gst = Math.round(order.totalAmount * 0.18 / 1.18);
+        document.getElementById("invoiceGstAmount").innerText = `₹${gst.toLocaleString('en-IN')}`;
+        document.getElementById("invoiceGrandTotal").innerText = `₹${order.totalAmount.toLocaleString('en-IN')}`;
+        document.getElementById("taxInvoiceModal").classList.remove("hidden");
+      } catch (err) {
+        showToast("Invoice Error", err.message, 'error');
+      }
+    }
+
+    function closeTaxInvoice() {
+      document.getElementById("taxInvoiceModal").classList.add("hidden");
+    }
+
+    // Quick View Handlers
+    function openQuickView(productId) {
+      const p = allProducts.find(item => String(item._id) === String(productId));
+      if (!p) return;
+      quickViewProductId = p._id;
+
+      const imgUrl = productImages[p.name] || defaultProductImage;
+      const catName = p.category?.name || activeCategoriesMap[p.category] || "General";
+
+      document.getElementById("qvImage").src = imgUrl;
+      document.getElementById("qvCategory").innerText = catName;
+      document.getElementById("qvTitle").innerText = p.name;
+      document.getElementById("qvDescription").innerText = p.description || "Enterprise verified hardware product designed for performance, endurance, and seamless integration.";
+      document.getElementById("qvPrice").innerText = `₹${p.price.toLocaleString('en-IN')}`;
+      document.getElementById("qvStock").innerText = p.stock;
+
+      updateQVWishlistBtn(p._id);
+      renderQuickViewReviews(p._id);
+      selectStarRating(5);
+
+      const addBtn = document.getElementById("qvAddToCartBtn");
+      const buyBtn = document.getElementById("qvBuyNowBtn");
+
+      addBtn.onclick = () => {
+        addToCart(p._id);
+        closeQuickView();
+      };
+      buyBtn.onclick = () => {
+        instantBuy(p._id);
+        closeQuickView();
+      };
+
+      document.getElementById("productQuickViewModal").classList.remove("hidden");
+    }
+
+    function closeQuickView() {
+      document.getElementById("productQuickViewModal").classList.add("hidden");
+    }
+
+    // ==================== WISHLIST SYSTEM ====================
+    function isProductInWishlist(productId) {
+      return wishlistProductIds.includes(String(productId));
+    }
+
+    function toggleWishlist(productId) {
+      const pid = String(productId);
+      const idx = wishlistProductIds.indexOf(pid);
+      if (idx > -1) {
+        wishlistProductIds.splice(idx, 1);
+        showToast("Wishlist Updated", "Product removed from saved wishlist", 'info');
+      } else {
+        wishlistProductIds.push(pid);
+        playAudioChime('cart');
+        showToast("Saved to Wishlist", "Added to your saved wishlist ♥", 'success');
+      }
+      localStorage.setItem("nex_wishlist_ids", JSON.stringify(wishlistProductIds));
+      updateWishlistUI();
+      if (allProducts && allProducts.length > 0) renderProducts(allProducts);
+      if (quickViewProductId && String(quickViewProductId) === pid) updateQVWishlistBtn(pid);
+    }
+
+    function toggleWishlistFromQV() {
+      if (quickViewProductId) toggleWishlist(quickViewProductId);
+    }
+
+    function updateQVWishlistBtn(pid) {
+      const btn = document.getElementById("qvWishlistBtn");
+      if (!btn) return;
+      const isSaved = isProductInWishlist(pid);
+      btn.innerHTML = `<i class="${isSaved ? 'fa-solid text-pink-500 animate-pulse' : 'fa-regular text-slate-300'} fa-heart"></i>`;
+    }
+
+    function toggleWishlistDrawer(open) {
+      const drawer = document.getElementById("wishlistDrawer");
+      const backdrop = document.getElementById("wishlistBackdrop");
+      if (open) {
+        loadWishlist();
+        backdrop.classList.remove("hidden");
+        drawer.classList.remove("translate-x-full");
+      } else {
+        drawer.classList.add("translate-x-full");
+        backdrop.classList.add("hidden");
+      }
+    }
+
+    function updateWishlistUI() {
+      const count = wishlistProductIds.length;
+      const navBadge = document.getElementById("dashWishlistBadge");
+      const drawerBadge = document.getElementById("wishlistDrawerBadge");
+      const countEl = document.getElementById("wishlistTotalCount");
+      if (navBadge) navBadge.innerText = count;
+      if (drawerBadge) drawerBadge.innerText = count;
+      if (countEl) countEl.innerText = `${count} item${count !== 1 ? 's' : ''}`;
+    }
+
+    function loadWishlist() {
+      updateWishlistUI();
+      const container = document.getElementById("wishlistItemList");
+      if (!container) return;
+
+      const wishlistedProducts = allProducts.filter(p => wishlistProductIds.includes(String(p._id)));
+      if (wishlistedProducts.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-16 text-slate-500 text-xs space-y-2">
+            <i class="fa-regular fa-heart text-3xl text-slate-600"></i>
+            <p>Your wishlist is currently empty.</p>
+            <p class="text-[11px] text-slate-500">Click the heart icon on any product to save it for later.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = "";
+      wishlistedProducts.forEach(p => {
+        const img = productImages[p.name] || defaultProductImage;
+        const row = document.createElement("div");
+        row.className = "flex items-center gap-3 p-3.5 bg-slate-900/80 border border-white/10 rounded-2xl hover:border-pink-500/30 transition";
+        row.innerHTML = `
+          <img src="${img}" class="h-14 w-14 object-contain bg-white/5 rounded-xl p-1.5 border border-white/10 flex-shrink-0">
+          <div class="flex-1 min-w-0">
+            <div class="font-bold text-xs text-white truncate">${p.name}</div>
+            <div class="text-[11px] text-emerald-400 font-bold">₹${p.price.toLocaleString('en-IN')} &bull; <span class="text-slate-400">${p.stock} in stock</span></div>
+            <div class="flex items-center gap-2 mt-2">
+              <button onclick="moveWishlistToCart('${p._id}')" class="px-3 py-1 bg-indigo-600/30 hover:bg-indigo-600 text-indigo-300 hover:text-white rounded-lg text-xs font-bold transition flex items-center gap-1 active:scale-95">
+                <i class="fa-solid fa-cart-plus text-[10px]"></i> Move to Cart
+              </button>
+            </div>
+          </div>
+          <button onclick="toggleWishlist('${p._id}')" class="text-slate-500 hover:text-rose-400 p-2 text-sm transition" title="Remove from Wishlist">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    async function moveWishlistToCart(productId) {
+      await addToCart(productId);
+      const pid = String(productId);
+      const idx = wishlistProductIds.indexOf(pid);
+      if (idx > -1) {
+        wishlistProductIds.splice(idx, 1);
+        localStorage.setItem("nex_wishlist_ids", JSON.stringify(wishlistProductIds));
+      }
+      loadWishlist();
+      if (allProducts && allProducts.length > 0) renderProducts(allProducts);
+    }
+
+    async function moveAllWishlistToCart() {
+      if (wishlistProductIds.length === 0) {
+        showToast("Wishlist Empty", "No items to move to cart", 'info');
+        return;
+      }
+      for (const pid of [...wishlistProductIds]) {
+        await addToCart(pid);
+      }
+      wishlistProductIds = [];
+      localStorage.setItem("nex_wishlist_ids", "[]");
+      loadWishlist();
+      toggleWishlistDrawer(false);
+      toggleCartDrawer(true);
+      showToast("Moved to Cart", "All wishlisted items transferred to cart!", 'success');
+    }
+
+    function clearWishlist() {
+      wishlistProductIds = [];
+      localStorage.setItem("nex_wishlist_ids", "[]");
+      loadWishlist();
+      if (allProducts && allProducts.length > 0) renderProducts(allProducts);
+      showToast("Wishlist Cleared", "All saved items have been cleared", 'info');
+    }
+
+    // ==================== COUPONS & PROMO ENGINE ====================
+    const AVAILABLE_COUPONS = {
+      'CAPSTONE20': { type: 'percent', value: 20, desc: '20% Capstone Discount' },
+      'NEXSTORE100': { type: 'flat', value: 100, desc: '₹100 Instant Discount' },
+      'FREESHIP': { type: 'flat', value: 50, desc: 'Free Shipping + ₹50 Festive Token' }
+    };
+
+    function applyEnteredCoupon() {
+      const input = document.getElementById("couponCodeInput");
+      const code = input ? input.value.trim().toUpperCase() : '';
+      if (!code) {
+        showToast("Enter Promo Code", "Please type a valid coupon code", 'warning');
+        return;
+      }
+      executeApplyCoupon(code);
+    }
+
+    function quickApplyCoupon(code) {
+      const input = document.getElementById("couponCodeInput");
+      if (input) input.value = code;
+      executeApplyCoupon(code);
+    }
+
+    function executeApplyCoupon(code) {
+      const coupon = AVAILABLE_COUPONS[code];
+      if (!coupon) {
+        showToast("Invalid Coupon", `Code "${code}" is not recognized or expired`, 'error');
+        return;
+      }
+
+      appliedCoupon = { code, ...coupon };
+      const label = document.getElementById("activeCouponLabel");
+      if (label) label.innerText = `${code} (${coupon.type === 'percent' ? coupon.value + '%' : '₹' + coupon.value})`;
+
+      // Celebration Confetti!
+      if (typeof confetti === "function") {
+        confetti({
+          particleCount: 80,
+          spread: 60,
+          origin: { y: 0.65 },
+          colors: ['#6366f1', '#10b981', '#f59e0b', '#ec4899']
+        });
+      }
+      playAudioChime('order');
+      showToast("🎉 Coupon Applied!", `Code ${code} activated: ${coupon.desc}`, 'success');
+      loadCart();
+    }
+
+    function removeCoupon() {
+      appliedCoupon = null;
+      const input = document.getElementById("couponCodeInput");
+      if (input) input.value = "";
+      showToast("Coupon Removed", "Standard catalog pricing restored", 'info');
+      loadCart();
+    }
+
+    // ==================== CUSTOMER REVIEWS & RATINGS ====================
+    function getStoredReviews(productId) {
+      const allReviews = JSON.parse(localStorage.getItem("nex_product_reviews") || "{}");
+      if (!allReviews[productId]) {
+        allReviews[productId] = [
+          { name: "Rahul Sharma (Lead DevOps)", rating: 5, date: "Yesterday", text: "Flawless hardware performance. Zero latency in high-throughput production environment!" },
+          { name: "Priya Mehta (Solutions Architect)", rating: 5, date: "3 days ago", text: "Top-notch build quality and arrived in 24 hours. Verified authentic stock." },
+          { name: "Amit Verma (Backend Eng)", rating: 4, date: "1 week ago", text: "Excellent device, seamlessly integrated into our developer workstation setup." }
+        ];
+        localStorage.setItem("nex_product_reviews", JSON.stringify(allReviews));
+      }
+      return allReviews[productId];
+    }
+
+    function selectStarRating(n) {
+      selectedStarRating = n;
+      const stars = document.querySelectorAll("#starRatingPicker i");
+      stars.forEach((s, idx) => {
+        if (idx < n) {
+          s.className = "fa-solid fa-star text-amber-400";
+        } else {
+          s.className = "fa-solid fa-star text-slate-600";
+        }
+      });
+      const txt = document.getElementById("starRatingValueText");
+      if (txt) txt.innerText = `${n} Star${n > 1 ? 's' : ''}`;
+    }
+
+    function submitProductReview() {
+      if (!quickViewProductId) return;
+      const commentInput = document.getElementById("reviewCommentInput");
+      const comment = commentInput ? commentInput.value.trim() : "";
+      if (!comment) {
+        showToast("Review Required", "Please write a brief feedback comment", 'warning');
+        return;
+      }
+
+      const allReviews = JSON.parse(localStorage.getItem("nex_product_reviews") || "{}");
+      if (!allReviews[quickViewProductId]) allReviews[quickViewProductId] = [];
+      const reviewerName = currentUser ? currentUser.name : "Verified Customer";
+
+      allReviews[quickViewProductId].unshift({
+        name: reviewerName,
+        rating: selectedStarRating,
+        date: "Just now",
+        text: comment
+      });
+
+      localStorage.setItem("nex_product_reviews", JSON.stringify(allReviews));
+      if (commentInput) commentInput.value = "";
+
+      playAudioChime('order');
+      showToast("Review Published!", "Thank you for sharing your verified review!", 'success');
+      renderQuickViewReviews(quickViewProductId);
+    }
+
+    function renderQuickViewReviews(productId) {
+      const reviews = getStoredReviews(productId);
+      const list = document.getElementById("qvReviewsList");
+      if (!list) return;
+
+      const avg = reviews.length > 0 
+        ? (reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length).toFixed(1)
+        : "5.0";
+
+      const avgEl = document.getElementById("qvRatingAvg");
+      const countEl = document.getElementById("qvReviewsCount");
+      if (avgEl) avgEl.innerText = avg;
+      if (countEl) countEl.innerText = `(${reviews.length} customer review${reviews.length !== 1 ? 's' : ''})`;
+
+      list.innerHTML = "";
+      reviews.forEach(r => {
+        const starIcons = Array.from({ length: 5 }, (_, i) => 
+          `<i class="fa-solid fa-star ${i < r.rating ? 'text-amber-400' : 'text-slate-600'} text-[10px]"></i>`
+        ).join("");
+
+        const item = document.createElement("div");
+        item.className = "p-3 rounded-xl bg-slate-950/70 border border-white/5 space-y-1";
+        item.innerHTML = `
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-white flex items-center gap-1.5">
+              <span>${r.name}</span>
+              <i class="fa-solid fa-circle-check text-emerald-400 text-[10px]" title="Verified Purchase"></i>
+            </span>
+            <span class="text-[10px] text-slate-500">${r.date}</span>
+          </div>
+          <div class="flex items-center gap-1">${starIcons}</div>
+          <p class="text-xs text-slate-300 leading-relaxed">${r.text}</p>
+        `;
+        list.appendChild(item);
+      });
+    }
+
+    // Seller Dispatch Hub Handlers
+    async function loadSellerOrders() {
+      const container = document.getElementById("sellerOrderCardsContainer");
+      if (!container || !accessToken) return;
+
+      try {
+        const res = await fetch("/api/orders/seller", {
+          headers: { "Authorization": `Bearer ${accessToken}` }
+        });
+        const data = await res.json();
+        const orders = Array.isArray(data) ? data : (data.orders || []);
+
+        if (orders.length === 0) {
+          container.innerHTML = `<div class="text-center py-10 text-slate-500 text-xs">No customer orders in your seller fulfillment queue.</div>`;
+          return;
+        }
+
+        container.innerHTML = "";
+        orders.forEach(o => {
+          const card = document.createElement("div");
+          card.className = "bg-slate-900/60 border border-white/10 rounded-2xl p-5 space-y-3";
+          
+          card.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-2.5">
+              <div>
+                <span class="text-xs text-slate-400">Order ID:</span> <strong class="font-mono text-white text-xs">#${o._id}</strong>
+                <div class="text-[11px] text-slate-500">${new Date(o.createdAt).toLocaleString()} &bull; Buyer Address: <span class="text-slate-300 font-semibold">${o.deliveryAddress}</span></div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                  o.status === 'delivered' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' :
+                  o.status === 'cancelled' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' :
+                  'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                }">${o.status}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300 font-mono">${o.payment}</span>
+              </div>
+            </div>
+
+            <div class="space-y-1 text-xs">
+              ${(o.items || []).map(i => `
+                <div class="flex justify-between text-slate-300">
+                  <span>${i.name} &times; ${i.quantity}</span>
+                  <span class="font-bold text-white">₹${((i.unitPrice || i.price || 0) * i.quantity).toLocaleString('en-IN')}</span>
+                </div>
+              `).join("")}
+            </div>
+
+            <div class="flex items-center justify-between pt-2.5 border-t border-white/5">
+              <span class="text-xs text-slate-400">Order Total: <strong class="text-emerald-400 font-bold ml-1">₹${(o.totalAmount || 0).toLocaleString('en-IN')}</strong></span>
+              <div class="flex items-center gap-2">
+                ${o.status === 'placed' ? `
+                  <button onclick="advanceOrderStatus('${o._id}', 'processing')" class="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold text-xs transition flex items-center gap-1 active:scale-95">
+                    <i class="fa-solid fa-gear"></i> Mark Processing
+                  </button>
+                ` : ''}
+                ${o.status === 'processing' ? `
+                  <button onclick="advanceOrderStatus('${o._id}', 'shipped')" class="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl font-bold text-xs transition flex items-center gap-1 active:scale-95">
+                    <i class="fa-solid fa-truck"></i> Dispatch / Shipped
+                  </button>
+                ` : ''}
+                ${o.status === 'shipped' ? `
+                  <button onclick="advanceOrderStatus('${o._id}', 'delivered')" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold text-xs transition flex items-center gap-1 active:scale-95">
+                    <i class="fa-solid fa-circle-check"></i> Confirm Delivered
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          `;
+          container.appendChild(card);
+        });
+      } catch (err) {
+        console.error("Seller orders fetch error:", err);
+      }
+    }
+
+    async function advanceOrderStatus(orderId, status) {
+      if (!accessToken) return;
+      try {
+        const res = await fetch(`/api/orders/${orderId}/status`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${accessToken}`
+          },
+          body: JSON.stringify({ status })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Failed to advance order status");
+
+        playAudioChime('order');
+        showToast("Dispatch Advanced", `Order #${orderId.slice(-6)} moved to ${status.toUpperCase()}!`, 'success');
+        await loadSellerOrders();
+        await loadOrders();
+      } catch (err) {
+        showToast("Status Error", err.message, 'error');
+      }
+    }
+
+    // Admin Users Governance
+    async function loadAdminUsers() {
+      const tbody = document.getElementById("adminUsersTableBody");
+      if (!tbody || !accessToken) return;
+
+      try {
+        const res = await fetch("/api/users?limit=50", {
+          headers: { "Authorization": `Bearer ${accessToken}` }
+        });
+        const data = await res.json();
+        const users = data.users || [];
+
+        if (users.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-500">No users found.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = "";
+        users.forEach(u => {
+          const isSelf = String(u._id) === String(currentUser._id);
+          const tr = document.createElement("tr");
+          tr.className = "hover:bg-white/[0.02] transition";
+          tr.innerHTML = `
+            <td class="py-3 font-bold text-white flex items-center gap-2">
+              <div class="h-6 w-6 rounded-lg bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 flex items-center justify-center font-bold text-[10px]">
+                ${u.name[0]}
+              </div>
+              <span>${u.name} ${isSelf ? '<span class="text-[10px] text-slate-500">(You)</span>' : ''}</span>
+            </td>
+            <td class="py-3 font-mono text-slate-400 text-xs">${u.email}</td>
+            <td class="py-3">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                u.role === 'admin' ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30' :
+                u.role === 'seller' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' :
+                'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+              }">${u.role}</span>
+            </td>
+            <td class="py-3">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                u.isActive ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
+                'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+              }">${u.isActive ? 'Active' : 'Deactivated'}</span>
+            </td>
+            <td class="py-3 text-right">
+              ${!isSelf ? `
+                <div class="flex items-center justify-end gap-1.5">
+                  <button onclick="changeUserRole('${u._id}', '${u.role === 'seller' ? 'customer' : 'seller'}')" class="px-2.5 py-1 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg text-[11px] font-semibold transition" title="Toggle Seller Role">
+                    ${u.role === 'seller' ? 'Demote to Customer' : 'Promote to Seller'}
+                  </button>
+                  <button onclick="toggleUserActive('${u._id}', ${u.isActive})" class="px-2.5 py-1 ${u.isActive ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/20' : 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/20'} rounded-lg text-[11px] font-semibold transition">
+                    ${u.isActive ? 'Deactivate' : 'Activate'}
+                  </button>
+                </div>
+              ` : '<span class="text-slate-600 text-[11px]">Primary Master</span>'}
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        console.error("Admin users fetch error:", err);
+      }
+    }
+
+    async function changeUserRole(userId, newRole) {
+      if (!accessToken) return;
+      try {
+        const res = await fetch(`/api/users/${userId}/role`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${accessToken}`
+          },
+          body: JSON.stringify({ role: newRole })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Failed to change role");
+        showToast("Role Updated", `User role adjusted to ${newRole.toUpperCase()}`, 'success');
+        loadAdminUsers();
+      } catch (err) {
+        showToast("Role Error", err.message, 'error');
+      }
+    }
+
+    async function toggleUserActive(userId, currentStatus) {
+      if (!accessToken) return;
+      try {
+        const res = await fetch(`/api/users/${userId}/status`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${accessToken}`
+          },
+          body: JSON.stringify({ isActive: !currentStatus })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Failed to update account status");
+        showToast("Account Updated", `User account is now ${!currentStatus ? 'Active' : 'Deactivated'}`, 'info');
+        loadAdminUsers();
+      } catch (err) {
+        showToast("Status Error", err.message, 'error');
+      }
+    }
+
+    // Seller Publish Product Handlers
+    function openAddProductModal() {
+      const select = document.getElementById("newProdCategory");
+      select.innerHTML = "";
+      Object.keys(activeCategoriesMap).forEach(catId => {
+        const opt = document.createElement("option");
+        opt.value = catId;
+        opt.innerText = activeCategoriesMap[catId];
+        select.appendChild(opt);
+      });
+      generateAutoSku();
+      document.getElementById("addProductModal").classList.remove("hidden");
+    }
+
+    function closeAddProductModal() {
+      document.getElementById("addProductModal").classList.add("hidden");
+    }
+
+    function generateAutoSku() {
+      const skuInput = document.getElementById("newProdSku");
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      skuInput.value = `NEX-SKU-${rand}`;
+    }
+
+    async function submitNewProduct(e) {
+      e.preventDefault();
+      if (!accessToken) return;
+
+      const name = document.getElementById("newProdName").value.trim();
+      const category = document.getElementById("newProdCategory").value;
+      const price = parseFloat(document.getElementById("newProdPrice").value);
+      const stock = parseInt(document.getElementById("newProdStock").value);
+      const lowStockThreshold = parseInt(document.getElementById("newProdThreshold").value) || 5;
+      const sku = document.getElementById("newProdSku").value.trim().toUpperCase();
+      const description = document.getElementById("newProdDesc").value.trim();
+
+      const btn = document.getElementById("createProductSubmitBtn");
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Publishing to Catalog...`;
+
+      try {
+        const res = await fetch("/api/products", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${accessToken}`
+          },
+          body: JSON.stringify({ name, category, price, stock, lowStockThreshold, sku, description })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Failed to create product");
+
+        playAudioChime('order');
+        showToast("Product Published", `"${name}" added to marketplace live catalog!`, 'success');
+        closeAddProductModal();
+        document.getElementById("createProductForm").reset();
+        await loadProducts();
+        await loadAnalyticsReports();
+      } catch (err) {
+        showToast("Publish Error", err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i class="fa-solid fa-cloud-arrow-up"></i> Publish Product to Catalog`;
+      }
+    }
+
+    async function cancelOrder(orderId) {
+      try {
+        const res = await fetch(`/api/orders/${orderId}/cancel`, {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${accessToken}` }
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message);
+        showToast("Order Cancelled", "Inventory restored automatically inside transaction", 'info');
+        loadOrders();
+        loadProducts();
+      } catch (err) {
+        showToast("Cancel Error", err.message, 'error');
+      }
+    }
+
+    // Analytics Reports & Chart.js Visualizations
+    async function loadAnalyticsReports() {
+      if (!accessToken) return;
+      try {
+        let catData = [];
+        let lowData = [];
+        const isPrivileged = currentUser && ["seller", "admin"].includes(currentUser.role);
+
+        if (isPrivileged) {
+          const [res1, res2] = await Promise.all([
+            fetch("/api/reports/inventory-by-category", { headers: { "Authorization": `Bearer ${accessToken}` } }),
+            fetch("/api/reports/low-stock", { headers: { "Authorization": `Bearer ${accessToken}` } })
+          ]);
+          if (res1.ok) catData = await res1.json();
+          if (res2.ok) lowData = await res2.json();
+        } else {
+          // Public catalog summary for customer view without triggering 403
+          const grouped = {};
+          (allProducts || []).forEach(p => {
+            const catName = p.category?.name || activeCategoriesMap[p.category] || "General";
+            if (!grouped[catName]) grouped[catName] = { categoryName: catName, totalProducts: 0, totalStock: 0, totalValue: 0 };
+            grouped[catName].totalProducts += 1;
+            grouped[catName].totalStock += p.stock || 0;
+            grouped[catName].totalValue += (p.price || 0) * (p.stock || 0);
+          });
+          catData = Object.values(grouped);
+          lowData = (allProducts || []).filter(p => p.stock <= (p.lowStockThreshold || 5));
+        }
+
+        const catDiv = document.getElementById("categoryValuationTable");
+        if (catDiv && Array.isArray(catData) && catData.length > 0) {
+          catDiv.innerHTML = `
+            <table class="w-full text-left border-collapse">
+              <thead class="text-slate-400 border-b border-white/10">
+                <tr>
+                  <th class="pb-2">Category</th>
+                  <th class="pb-2">SKU Count</th>
+                  <th class="pb-2">Units in Stock</th>
+                  <th class="pb-2">Total Valuation</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-white/5">
+                ${catData.map(c => `
+                  <tr>
+                    <td class="py-2.5 font-bold text-white">${c.categoryName || 'General'}</td>
+                    <td class="py-2.5 text-slate-400">${c.totalProducts}</td>
+                    <td class="py-2.5 text-slate-300 font-semibold">${c.totalStock} units</td>
+                    <td class="py-2.5 text-emerald-400 font-bold">₹${(c.totalValue || 0).toLocaleString('en-IN')}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          `;
+        } else if (catDiv) {
+          catDiv.innerHTML = `<div class="text-slate-500 py-8 text-center">No category valuation records available.</div>`;
+        }
+
+        const lowDiv = document.getElementById("lowStockRadarTable");
+        if (lowDiv && Array.isArray(lowData) && lowData.length > 0) {
+          lowDiv.innerHTML = `
+            <table class="w-full text-left border-collapse">
+              <thead class="text-slate-400 border-b border-white/10">
+                <tr>
+                  <th class="pb-2">Product</th>
+                  <th class="pb-2">SKU</th>
+                  <th class="pb-2">Price</th>
+                  <th class="pb-2">Remaining Stock</th>
+                  <th class="pb-2">Threshold</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-white/5">
+                ${lowData.map(p => `
+                  <tr>
+                    <td class="py-2.5 font-bold text-white">${p.name}</td>
+                    <td class="py-2.5 font-mono text-slate-400">${p.sku}</td>
+                    <td class="py-2.5 text-slate-200">₹${p.price}</td>
+                    <td class="py-2.5 text-rose-400 font-black">${p.stock}</td>
+                    <td class="py-2.5 text-slate-400">${p.lowStockThreshold}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          `;
+        } else if (lowDiv) {
+          lowDiv.innerHTML = `<div class="text-emerald-400/80 py-8 text-center font-semibold"><i class="fa-solid fa-circle-check mr-1.5"></i>All catalog SKUs are above safety thresholds.</div>`;
+        }
+
+        // Render Interactive Visual Charts
+        renderAnalyticsCharts(catData, lowData);
+      } catch (err) {
+        console.error("Analytics fetch error", err);
+      }
+    }
+
+    function renderAnalyticsCharts(catData, lowData) {
+      if (typeof Chart === "undefined") return;
+
+      // 1. Category Valuation Donut Chart
+      const donutCtx = document.getElementById("categoryDonutChart");
+      if (donutCtx && Array.isArray(catData) && catData.length > 0) {
+        if (categoryDonutChartInstance) categoryDonutChartInstance.destroy();
+        categoryDonutChartInstance = new Chart(donutCtx, {
+          type: 'doughnut',
+          data: {
+            labels: catData.map(c => c.categoryName || 'General'),
+            datasets: [{
+              data: catData.map(c => c.totalValue),
+              backgroundColor: ['#6366f1', '#10b981', '#f59e0b', '#a855f7', '#06b6d4', '#ec4899'],
+              borderColor: '#0b0f19',
+              borderWidth: 3,
+              hoverOffset: 6
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { color: '#cbd5e1', font: { family: 'Plus Jakarta Sans', size: 11 }, padding: 12 }
+              },
+              tooltip: {
+                callbacks: {
+                  label: ctx => ` ${ctx.label}: ₹${ctx.parsed.toLocaleString('en-IN')}`
+                }
+              }
+            },
+            cutout: '65%'
+          }
+        });
+      }
+
+      // 2. Stock vs Threshold Bar Chart
+      const barCtx = document.getElementById("stockRadarBarChart");
+      if (barCtx) {
+        const datasetSource = (Array.isArray(lowData) && lowData.length > 0) ? lowData : allProducts.slice(0, 6);
+        if (datasetSource && datasetSource.length > 0) {
+          if (stockRadarChartInstance) stockRadarChartInstance.destroy();
+          stockRadarChartInstance = new Chart(barCtx, {
+            type: 'bar',
+            data: {
+              labels: datasetSource.map(p => p.name.length > 15 ? p.name.slice(0, 15) + '...' : p.name),
+              datasets: [
+                {
+                  label: 'Stock In Hand',
+                  data: datasetSource.map(p => p.stock),
+                  backgroundColor: datasetSource.map(p => p.stock <= p.lowStockThreshold ? '#f43f5e' : '#10b981'),
+                  borderRadius: 6
+                },
+                {
+                  label: 'Safety Threshold',
+                  data: datasetSource.map(p => p.lowStockThreshold || 5),
+                  backgroundColor: '#f59e0b',
+                  borderRadius: 6
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: {
+                  position: 'bottom',
+                  labels: { color: '#cbd5e1', font: { family: 'Plus Jakarta Sans', size: 11 }, padding: 12 }
+                }
+              },
+              scales: {
+                x: {
+                  ticks: { color: '#94a3b8', font: { size: 10 } },
+                  grid: { display: false }
+                },
+                y: {
+                  ticks: { color: '#94a3b8', font: { size: 10 }, stepSize: 5 },
+                  grid: { color: 'rgba(255, 255, 255, 0.05)' }
+                }
+              }
+            }
+          });
+        }
+      }
+    }
+
+    // Auto-init on page load: ALWAYS present the Login Page first!
+    window.addEventListener("DOMContentLoaded", async () => {
+      updateWishlistUI();
+      await loadCategories();
+      await loadProducts();
+
+      // Show Login Page explicitly, NEVER auto-jump
+      document.getElementById("authScreen").classList.remove("hidden");
+      document.getElementById("mainDashboardScreen").classList.add("hidden");
+    });
+  </script>
+</body>
+</html>

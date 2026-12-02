@@ -1,0 +1,500 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "E-Commerce & Inventory Management System API",
+    "version": "1.0.0",
+    "description": "Comprehensive RESTful API for Customers, Sellers, and Administrators with JWT Authentication, Role-Based Access Control, MongoDB Transactions, Real-Time Socket.IO Notifications, and Aggregation Reporting."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Current Server (Auto)"
+    },
+    {
+      "url": "http://localhost:5000",
+      "description": "Local Development Server"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Enter your JWT Access Token (obtained from /api/auth/login or /api/auth/register)"
+      }
+    }
+  },
+  "tags": [
+    { "name": "System Health", "description": "System health and runtime monitoring" },
+    { "name": "Authentication", "description": "User registration, login, token refresh, and profile management" },
+    { "name": "Admin Users", "description": "Administrator management of user roles and active status" },
+    { "name": "Categories", "description": "Product category management" },
+    { "name": "Products", "description": "Product catalogue, inventory adjustments, and search" },
+    { "name": "Cart", "description": "Customer shopping cart operations" },
+    { "name": "Orders", "description": "Checkout, order lifecycle, payments, and cancellation" },
+    { "name": "Reports", "description": "Business analytics and inventory aggregations" },
+    { "name": "Notifications", "description": "Persistent user notifications" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["System Health"],
+        "summary": "Check system and database health",
+        "responses": {
+          "200": { "description": "System is healthy and database is connected" }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Register a new customer account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "email", "password"],
+                "properties": {
+                  "name": { "type": "string", "example": "Asha Kumar" },
+                  "email": { "type": "string", "example": "asha@example.com" },
+                  "password": { "type": "string", "example": "AshaPass123!" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "User registered successfully" },
+          "400": { "description": "Validation error" },
+          "409": { "description": "Email already registered" }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Authenticate user and receive Access & Refresh tokens",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "example": "customer@example.com" },
+                  "password": { "type": "string", "example": "CustomerPass123!" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Login successful, tokens returned" },
+          "401": { "description": "Invalid credentials or inactive account" }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Get authenticated user profile",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "User profile returned" },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/api/auth/refresh": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Rotate refresh token and issue new token pair",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["refreshToken"],
+                "properties": {
+                  "refreshToken": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "New tokens issued" },
+          "401": { "description": "Invalid or expired refresh token" }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Invalidate current refresh token session",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Logged out successfully" }
+        }
+      }
+    },
+    "/api/users": {
+      "get": {
+        "tags": ["Admin Users"],
+        "summary": "List all registered users (Admin only)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } },
+          { "name": "role", "in": "query", "schema": { "type": "string", "enum": ["customer", "seller", "admin"] } },
+          { "name": "isActive", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Paginated user list" },
+          "403": { "description": "Forbidden - Admin role required" }
+        }
+      }
+    },
+    "/api/users/{id}/role": {
+      "patch": {
+        "tags": ["Admin Users"],
+        "summary": "Change user role (Admin only)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["role"],
+                "properties": {
+                  "role": { "type": "string", "enum": ["customer", "seller", "admin"] }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Role updated successfully" },
+          "400": { "description": "Cannot change own role" }
+        }
+      }
+    },
+    "/api/users/{id}/status": {
+      "patch": {
+        "tags": ["Admin Users"],
+        "summary": "Activate or deactivate a user (Admin only)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["isActive"],
+                "properties": {
+                  "isActive": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "User status updated" }
+        }
+      }
+    },
+    "/api/categories": {
+      "get": {
+        "tags": ["Categories"],
+        "summary": "List all active categories",
+        "responses": {
+          "200": { "description": "Array of categories" }
+        }
+      },
+      "post": {
+        "tags": ["Categories"],
+        "summary": "Create a new category (Admin only)",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "example": "Audio Accessories" },
+                  "description": { "type": "string", "example": "Headphones, earphones, and speakers" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Category created" },
+          "409": { "description": "Category name already exists" }
+        }
+      }
+    },
+    "/api/categories/{id}": {
+      "delete": {
+        "tags": ["Categories"],
+        "summary": "Delete category (guarded against active products)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Category deleted" },
+          "409": { "description": "Cannot delete category that contains active products" }
+        }
+      }
+    },
+    "/api/products": {
+      "get": {
+        "tags": ["Products"],
+        "summary": "Search, filter, sort and paginate products",
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "minPrice", "in": "query", "schema": { "type": "number" } },
+          { "name": "maxPrice", "in": "query", "schema": { "type": "number" } },
+          { "name": "sort", "in": "query", "schema": { "type": "string", "default": "createdAt" } },
+          { "name": "order", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"], "default": "desc" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": {
+          "200": { "description": "Paginated product list" }
+        }
+      },
+      "post": {
+        "tags": ["Products"],
+        "summary": "Create a product listing (Seller / Admin)",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "price", "category", "sku"],
+                "properties": {
+                  "name": { "type": "string", "example": "Wireless Mouse" },
+                  "description": { "type": "string", "example": "Ergonomic 2.4GHz optical mouse" },
+                  "price": { "type": "number", "example": 599 },
+                  "category": { "type": "string", "example": "673cf81290ab123456789050" },
+                  "stock": { "type": "integer", "example": 25 },
+                  "lowStockThreshold": { "type": "integer", "example": 5 },
+                  "sku": { "type": "string", "example": "ELE-MOU-001" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Product created" }
+        }
+      }
+    },
+    "/api/products/{id}/stock": {
+      "patch": {
+        "tags": ["Products"],
+        "summary": "Adjust product stock level (Owner Seller / Admin)",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "stock": { "type": "integer", "example": 50 },
+                  "delta": { "type": "integer", "example": 10 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Stock updated" }
+        }
+      }
+    },
+    "/api/cart": {
+      "get": {
+        "tags": ["Cart"],
+        "summary": "View customer cart",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Cart items and total price" }
+        }
+      },
+      "delete": {
+        "tags": ["Cart"],
+        "summary": "Clear entire cart",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Cart cleared" }
+        }
+      }
+    },
+    "/api/cart/items": {
+      "post": {
+        "tags": ["Cart"],
+        "summary": "Add item to cart",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["productId", "quantity"],
+                "properties": {
+                  "productId": { "type": "string" },
+                  "quantity": { "type": "integer", "example": 2 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Item added to cart" }
+        }
+      }
+    },
+    "/api/orders": {
+      "post": {
+        "tags": ["Orders"],
+        "summary": "Checkout cart (MongoDB Multi-Document Transaction)",
+        "security": [{ "BearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["deliveryAddress"],
+                "properties": {
+                  "deliveryAddress": { "type": "string", "example": "221B Baker Street, London" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Order placed successfully, stock decremented, notifications emitted" },
+          "400": { "description": "Cart is empty" },
+          "409": { "description": "Insufficient inventory for item" }
+        }
+      }
+    },
+    "/api/orders/my": {
+      "get": {
+        "tags": ["Orders"],
+        "summary": "View own order history (Customer)",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "List of user orders" }
+        }
+      }
+    },
+    "/api/orders/{id}/pay": {
+      "post": {
+        "tags": ["Orders"],
+        "summary": "Simulate payment on placed order",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Order payment updated to simulated_paid" },
+          "400": { "description": "Order already paid or cancelled" }
+        }
+      }
+    },
+    "/api/orders/{id}/cancel": {
+      "post": {
+        "tags": ["Orders"],
+        "summary": "Cancel own placed order and restore inventory",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Order cancelled and stock restored to inventory" }
+        }
+      }
+    },
+    "/api/reports/low-stock": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Get products at or below low-stock threshold (Seller / Admin)",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "List of low stock products" }
+        }
+      }
+    },
+    "/api/reports/inventory-by-category": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Inventory aggregation by category (Seller / Admin)",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Category inventory values and counts" }
+        }
+      }
+    },
+    "/api/reports/sales": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Daily sales and revenue aggregation (Seller / Admin)",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Daily sales figures" }
+        }
+      }
+    },
+    "/api/reports/best-sellers": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Top selling products by volume (Seller / Admin)",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Best sellers ranking" }
+        }
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "tags": ["Notifications"],
+        "summary": "Get paginated user notifications",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [
+          { "name": "unreadOnly", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Notifications list" }
+        }
+      }
+    },
+    "/api/notifications/read-all": {
+      "patch": {
+        "tags": ["Notifications"],
+        "summary": "Mark all notifications as read",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": { "description": "All notifications marked as read" }
+        }
+      }
+    }
+  }
+}

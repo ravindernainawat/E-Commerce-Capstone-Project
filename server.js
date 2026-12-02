@@ -36,7 +36,21 @@ validateEnv();
 const allowedOrigins = app.get("allowedOrigins") || "*";
 const server = http.createServer(app);
 const io = new Server(server, {
-  cors: { origin: allowedOrigins, methods: ["GET", "POST", "PATCH", "DELETE"] }
+  cors: {
+    origin: true,
+    methods: ["GET", "POST", "PATCH", "DELETE"]
+  },
+  allowRequest: (req, callback) => {
+    const origin = req.headers.origin;
+    if (!origin || allowedOrigins === "*") return callback(null, true);
+    const normalized = origin.replace(/\/+$/, "");
+    const host = req.headers.host;
+    if (host && (normalized === `http://${host}` || normalized === `https://${host}`)) {
+      return callback(null, true);
+    }
+    if (allowedOrigins.includes(normalized)) return callback(null, true);
+    return callback("Not allowed by CORS", false);
+  }
 });
 app.set("io", io);
 

@@ -34,13 +34,21 @@ if (process.env.NODE_ENV !== "test") {
 
 /* ── Security ────────────────────────────────────────────── */
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins === "*" || allowedOrigins.includes(origin.replace(/\/+$/, ""))) {
-      return callback(null, true);
-    }
-    return callback(new Error("Not allowed by CORS"));
+app.use(cors((req, callback) => {
+  const origin = req.header("Origin");
+  const normalizedOrigin = origin ? origin.replace(/\/+$/, "") : "";
+  const host = req.get("host");
+  const selfOrigin = host ? `${req.protocol}://${host}` : "";
+
+  if (
+    !origin ||
+    allowedOrigins === "*" ||
+    (selfOrigin && normalizedOrigin === selfOrigin) ||
+    allowedOrigins.includes(normalizedOrigin)
+  ) {
+    return callback(null, { origin: true });
   }
+  return callback(new Error("Not allowed by CORS"));
 }));
 app.use(express.json({ limit: "1mb" }));
 
